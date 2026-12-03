@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>V2Link Privacy Policy</title>
+  <link rel="stylesheet" href="ui.css">
+  <script src="theme.js"></script>
+  <style>
+    .wrap { max-width: 680px; margin: 0 auto; padding: 48px 20px 80px; font-size: 14.5px; line-height: 1.65; }
+    h1 { font: 700 30px/1.2 var(--font-d); letter-spacing: -.3px; margin-bottom: 4px; }
+    h2 { font: 600 17px var(--font-d); margin: 28px 0 6px; }
+    p, li { color: var(--label); } .muted { color: var(--label-2); }
+    ul { padding-left: 20px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Privacy Policy</h1>
+  <p class="muted">V2Link · Last updated November 14, 2026</p>
+
+  <h2>Summary</h2>
+  <p>V2Link does not collect, sell or share any personal data. It has no analytics, no accounts and no servers of its own.</p>
+
+  <h2>What is stored, and where</h2>
+  <ul>
+    <li>The server links, subscription URLs and settings you add are stored only in Chrome's local extension storage on your device.</li>
+    <li>Nothing is synced to the developer or any third party. Uninstalling the extension deletes this data.</li>
+  </ul>
+
+  <h2>Network requests V2Link makes</h2>
+  <ul>
+    <li><b>Your proxy servers</b> — when you connect, Chrome traffic is sent through the server you chose. That server's operator, not V2Link, is responsible for how it handles your traffic.</li>
+    <li><b>Subscription and Outline key URLs</b> you add are fetched to read server lists.</li>
+    <li><b>Connection test</b> — <code>www.cloudflare.com/cdn-cgi/trace</code> is requested to show your current IP address and country.</li>
+  </ul>
+
+  <h2>Permissions</h2>
+  <ul>
+    <li><b>proxy</b> — to route Chrome traffic through your local proxy.</li>
+    <li><b>nativeMessaging</b> — to start and stop the local Xray engine through V2Link for Windows.</li>
+    <li><b>privacy</b> — to prevent WebRTC from leaking your real IP address.</li>
+    <li><b>declarativeNetRequest, scripting</b> — for the optional ad blocker, which runs entirely in your browser.</li>
+    <li><b>storage, alarms</b> — to save your servers and refresh subscriptions.</li>
+    <li><b>activeTab</b> — to show the current site's routing rule in the popup.</li>
+    <li><b>favicon</b> — to show website icons next to your site rules. Icons come from Chrome's local cache.</li>
+    <li><b>Site access</b> — V2Link only has fixed access to <code>www.cloudflare.com</code> for the connection test. When you add a subscription or Outline key, Chrome asks you to allow that one site. Access to all sites is requested only if you turn on “Hide Empty Ad Spaces”.</li>
+  </ul>
+
+  <h2>Browsing data</h2>
+  <p>V2Link does not read, record or transmit the pages you visit. The current tab's address is only read locally, when you open the popup, to show its routing rule.</p>
+
+</div>
+</body>
+</html>

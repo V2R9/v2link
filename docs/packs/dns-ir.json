@@ -1,0 +1,60 @@
+{
+  "v2link_dns": 1,
+  "name": "DNS servers for Iran",
+  "servers": [
+    {
+      "name": "Shecan",
+      "group": "ir",
+      "v4": [
+        "178.22.122.100",
+        "185.51.200.2"
+      ],
+      "note": "Anti-sanction: opens sites that block Iran"
+    },
+    {
+      "name": "Electro",
+      "group": "ir",
+      "v4": [
+        "78.157.42.100",
+        "78.157.42.101"
+      ],
+      "note": "Anti-sanction"
+    },
+    {
+      "name": "403.online",
+      "group": "ir",
+      "v4": [
+        "10.202.10.202",
+        "10.202.10.102"
+      ],
+      "note": "Anti-sanction"
+    },
+    {
+      "name": "Begzar",
+      "group": "ir",
+      "v4": [
+        "185.55.226.26",
+        "185.55.225.25"
+      ],
+      "note": "Anti-sanction"
+    },
+    {
+      "name": "Radar Game",
+      "group": "ir",
+      "v4": [
+        "10.202.10.10",
+        "10.202.10.11"
+      ],
+      "note": "Gaming: lower ping, opens game servers"
+    },
+    {
+      "name": "Shatel",
+      "group": "ir",
+      "v4": [
+        "85.15.1.14",
+        "85.15.1.15"
+      ],
+      "note": "Internet provider DNS"
+    }
+  ]
+}

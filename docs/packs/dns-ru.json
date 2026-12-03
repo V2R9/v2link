@@ -1,0 +1,23 @@
+{
+  "v2link_dns": 1,
+  "name": "DNS servers for Russia",
+  "servers": [
+    {
+      "name": "Yandex",
+      "group": "ru",
+      "v4": [
+        "77.88.8.8",
+        "77.88.8.1"
+      ]
+    },
+    {
+      "name": "Yandex Safe",
+      "group": "ru",
+      "v4": [
+        "77.88.8.88",
+        "77.88.8.2"
+      ],
+      "note": "Blocks malware sites"
+    }
+  ]
+}

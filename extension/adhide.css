@@ -1,0 +1,21 @@
+/* Hide leftover ad containers (V2Chrome ad blocker) */
+ins.adsbygoogle,
+div[id^="div-gpt-ad"],
+iframe[id^="google_ads_iframe"],
+div[id^="google_ads_iframe"],
+iframe[src*="googlesyndication.com"],
+iframe[src*="doubleclick.net"],
+div[id^="taboola-"],
+.trc_related_container,
+.OUTBRAIN,
+div[data-widget-id][class*="outbrain"],
+div[id^="yektanet"],
+div[class*="yn-bnr"],
+.yn-article-display,
+div[id^="mediaad"],
+div[class^="adivery"],
+div[id^="adivery"],
+div[id^="pos-article-display"],
+div[class*="sabavision"] {
+  display: none !important;
+}

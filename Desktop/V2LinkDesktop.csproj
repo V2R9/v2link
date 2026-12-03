@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>V2Link</AssemblyName>
+    <RootNamespace>V2Link</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>assets\v2link.ico</ApplicationIcon>
+    <Version>1.5.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>V2Link Desktop</Product>
+    <Description>V2Link Desktop</Description>
+    <PlatformTarget>x64</PlatformTarget>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DebugType>none</DebugType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <WebView2LoaderPreference>Static</WebView2LoaderPreference>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="ui\**\*" LogicalName="ui/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="assets\v2link.ico" LogicalName="icon.ico" />
+    <EmbeddedResource Include="assets\v2link-on.ico" LogicalName="icon-on.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="core\**\*" CopyToOutputDirectory="PreserveNewest" LinkBase="core" />
+  </ItemGroup>
+  <!-- Single-file exe: WebView2 libraries + the Xray core are embedded and unpacked on first run -->
+  <PropertyGroup>
+    <WV2Dir>$(NuGetPackageRoot)microsoft.web.webview2\1.0.2903.40\</WV2Dir>
+    <Company>V2Link</Company>
+    <Copyright>V2Link</Copyright>
+    <AssemblyTitle>V2Link</AssemblyTitle>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(WV2Dir)lib\net462\Microsoft.Web.WebView2.Core.dll" LogicalName="lib/Microsoft.Web.WebView2.Core.dll" />
+    <EmbeddedResource Include="$(WV2Dir)lib\net462\Microsoft.Web.WebView2.WinForms.dll" LogicalName="lib/Microsoft.Web.WebView2.WinForms.dll" />
+    <EmbeddedResource Include="$(WV2Dir)runtimes\win-x64\native\WebView2Loader.dll" LogicalName="lib/WebView2Loader.dll" />
+    <EmbeddedResource Include="obj\core.zip" LogicalName="core.zip" Condition="Exists('obj\core.zip')" />
+  </ItemGroup>
+</Project>

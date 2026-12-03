@@ -1,0 +1,36 @@
+# build output
+dist/
+
+# Chrome-generated folder for unpacked installs
+extension/_metadata/
+
+# helper runtime files (binaries are downloaded by install.bat; configs contain server credentials)
+host/xray.exe
+host/*.dat
+host/config.json
+host/*.log
+host/xray.pid
+host/com.v2chrome.host.json
+host/regcheck.txt
+
+# private signing key / packed builds (never publish)
+*.pem
+*.crx
+
+# V2Link for Windows build output and the bundled Xray core (downloaded, not committed)
+Desktop/bin/
+Desktop/obj/
+Desktop/core/
+Desktop/dist/
+release/
+
+# private material: original sources with the signing key, store account files, local notes
+Source/
+Chrome Web Store/
+PROJECT NOTES.md
+V2Link-Setup.zip
+/README.txt
+
+# old V2Link Helper and its .bat setup package: no longer part of V2Link (kept on disk only)
+host/
+package/

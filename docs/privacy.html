@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>V2Link Privacy Policy</title>
+  <meta name="description" content="V2Link does not collect, sell or share any personal data.">
+  <link rel="canonical" href="https://v2r9.github.io/v2link/privacy.html">
+  <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="site.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="icons/logo.svg" alt="">V2Link</a>
+    <nav>
+      <a href="./#features">Features</a>
+      <a href="./#download">Download</a>
+      <a href="guide.html">Guide</a>
+      <a data-link="repo">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="doc">
+  <h1>Privacy Policy</h1>
+  <p class="lead">For V2Link for Windows and V2Link for Chrome. Last updated December 4, 2026.</p>
+
+  <h2>Summary</h2>
+  <p>V2Link does not collect, sell or share any personal data. It has no analytics, no accounts and no servers of its own.</p>
+
+  <h2>What is stored, and where</h2>
+  <p>The servers, subscription links, rules and settings you add are stored only on your device: in the V2Link folder inside AppData for the Windows app, and in the browser's local extension storage for the extension. Nothing is sent to the developers or to any third party. Removing the app or the extension removes this data.</p>
+  <p>If you turn on Record Visited Sites, the Windows app keeps a list of the sites that went through it, only on your computer, so it can show them on the Network page.</p>
+
+  <h2>Network connections V2Link makes</h2>
+  <ul>
+    <li>Your servers: when you connect, your traffic goes through the server you chose. The operator of that server, not V2Link, is responsible for how it handles your traffic.</li>
+    <li>Subscription links and Outline keys that you add are downloaded to read the server list.</li>
+    <li>Connection test: www.cloudflare.com/cdn-cgi/trace is requested to show your IP address and country.</li>
+    <li>Speed test: speed.cloudflare.com, only when you start a test.</li>
+    <li>Updates: the Windows app checks GitHub once a day for a new version. You can turn this off in Settings.</li>
+    <li>Tests you start: the site test contacts the site you enter, and the DNS test asks the DNS servers in your list.</li>
+    <li>Downloads you ask for: Xray-core and the GeoIP and GeoSite lists from GitHub, and the Wintun driver from wintun.net.</li>
+  </ul>
+
+  <h2>Browsing data</h2>
+  <p>The extension does not read, record or send the pages you visit. It reads the current tab's address only on your device, when you open its popup, to show the rule for that site.</p>
+
+  <h2>Extension permissions</h2>
+  <ul>
+    <li>proxy: to route the browser through your local engine.</li>
+    <li>nativeMessaging: to start and stop the engine in V2Link for Windows.</li>
+    <li>privacy: to stop WebRTC from revealing your real IP address.</li>
+    <li>declarativeNetRequest and scripting: for the optional ad blocker, which runs entirely in your browser.</li>
+    <li>storage and alarms: to save your servers and refresh subscriptions.</li>
+    <li>activeTab and favicon: to show the current site's rule and website icons from the browser's own cache.</li>
+    <li>Site access is asked for only when you add a subscription or Outline key from that site, or turn on Hide Empty Ad Spaces.</li>
+  </ul>
+
+  <h2>Contact</h2>
+  <p>Questions about privacy can be asked on the project's GitHub page.</p>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span class="grow">© <span id="year" class="no-i18n">2026</span> V2Link · MIT License</span>
+    <a href="./">Home</a>
+    <a href="guide.html">Guide</a>
+    <a data-link="repo" href="#">Source Code</a>
+  </div>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>

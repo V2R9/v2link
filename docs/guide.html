@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>V2Link Guide</title>
+  <meta name="description" content="How to install V2Link, add your servers, set up routing, DNS, the Chrome extension and the private LAN.">
+  <link rel="canonical" href="https://v2r9.github.io/v2link/guide.html">
+  <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="site.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="icons/logo.svg" alt="">V2Link</a>
+    <nav>
+      <a href="./#features">Features</a>
+      <a href="./#download">Download</a>
+      <a href="guide.html">Guide</a>
+      <a data-link="repo">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="doc">
+  <h1>Guide</h1>
+  <p class="lead">Everything you need to get started with V2Link for Windows and V2Link for Chrome.</p>
+  <div class="toc">
+    <a href="#install">Install</a><a href="#servers">Add servers</a><a href="#connect">Connect</a><a href="#routing">Routing</a>
+    <a href="#auto">Auto server</a><a href="#dns-lists">DNS lists</a><a href="#chrome">Chrome</a><a href="#lan">Private LAN</a><a href="#trouble">Troubleshooting</a>
+  </div>
+
+  <h2 id="install">1. Install</h2>
+  <ol>
+    <li>Download V2Link.exe from the download page. It is one portable file: there is nothing to install, and you can run it from any folder or a USB stick.</li>
+    <li>Run it. If Windows SmartScreen appears, choose More info, then Run anyway.</li>
+    <li>V2Link keeps itself up to date from GitHub; you can turn this off in Settings.</li>
+  </ol>
+  <p>Your data is stored in the V2Link folder inside AppData. Use Settings → Backup to move it to another computer.</p>
+
+  <h2 id="servers">2. Add servers</h2>
+  <p>Open Servers and press +. You can paste any of these, or drop a file:</p>
+  <ul>
+    <li>Share links: vless://, vmess://, trojan://, ss://, hysteria2://, wireguard://</li>
+    <li>Outline keys, including dynamic ssconf:// keys</li>
+    <li>A subscription link from your provider. It refreshes every 12 hours and shows data used and days left.</li>
+    <li>A WireGuard .conf file or a full Xray JSON config</li>
+  </ul>
+  <p>Links that you open from a browser or a chat app can open directly in V2Link. Turn this on in Settings → Apps &amp; Browsers.</p>
+
+  <h2 id="connect">3. Connect</h2>
+  <p>Pick a server and press the power button. Choose how V2Link connects:</p>
+  <ul>
+    <li>System Proxy: browsers and most apps use the VPN. No administrator rights needed.</li>
+    <li>TUN: every app uses the VPN, including games, Telegram and command-line tools. Needs administrator rights.</li>
+    <li>Ports Only: nothing changes in Windows; point your apps at the local SOCKS5 or HTTP port.</li>
+  </ul>
+  <p>Press Ctrl + Alt + V anywhere to connect or disconnect.</p>
+
+  <h2 id="routing">4. Routing</h2>
+  <p>Choose what happens to traffic without a rule: all through the VPN, your country directly, or only your rules. Then add rules for websites, apps, IP addresses, site lists or countries. Each rule sends traffic through the VPN, directly, blocks it, or uses a specific server.</p>
+  <div class="note">Domain rules include all subdomains, and the most specific rule wins. To block something even while disconnected, use the Firewall page.</div>
+
+  <h2 id="auto">5. Auto · Best Server</h2>
+  <p>Select Auto · Best Server at the top of the server list. V2Link tests your servers in the background, uses the fastest one that works, and switches automatically if it stops answering. You can limit Auto to one subscription.</p>
+
+  <h2 id="dns-lists">6. DNS lists by country</h2>
+  <p>V2Link comes with public DNS servers that work everywhere: Cloudflare, Google, Quad9, AdGuard, OpenDNS and more. DNS servers that are only useful in one country are separate lists. To add one, download it, then open DNS in V2Link and choose Import.</p>
+  <ul>
+    <li><a href="packs/dns-ir.json" download>Iran</a> — anti-sanction DNS servers (Shecan, Electro, 403.online, Begzar, Radar Game, Shatel)</li>
+    <li><a href="packs/dns-cn.json" download>China</a> — AliDNS, DNSPod, 114DNS</li>
+    <li><a href="packs/dns-ru.json" download>Russia</a> — Yandex DNS</li>
+  </ul>
+  <div class="note">A list is a small JSON file: <code>{"servers": [{"name": "…", "group": "xx", "v4": ["1.2.3.4"], "doh": "https://…"}]}</code>. Lists for other countries are welcome on GitHub.</div>
+
+  <h2 id="chrome">7. V2Link for Chrome</h2>
+  <ol>
+    <li>Install V2Link from the Chrome Web Store. It works in Chrome, Edge and Brave.</li>
+    <li>Open V2Link for Windows once: it lets the extension use it as its engine. Or choose External App in the extension's Settings and enter the SOCKS port of v2rayN, Nekoray or Hiddify.</li>
+    <li>Pin V2Link to the toolbar.</li>
+  </ol>
+  <p>The extension only routes the browser. Add site rules from its popup while you browse.</p>
+
+  <h2 id="lan">8. Private LAN with friends</h2>
+  <p>V2Link LAN creates a private network between you and your friends, like Radmin VPN. Every computer gets an address such as 10.77.5.2, so LAN games, shared folders and Remote Desktop work as if you were in the same room.</p>
+  <ol>
+    <li>One person hosts. Their computer needs an internet address others can reach: a public IP with the port forwarded. Open Port does this if the router supports UPnP.</li>
+    <li>The host presses Invite a Friend and sends the invite.</li>
+    <li>Friends paste it in Join with Invite. Run V2Link as administrator to add the LAN adapter, so every app can reach the network.</li>
+  </ol>
+  <p>The host can also share their internet, so friends can use it as their VPN server.</p>
+
+  <h2 id="trouble">9. Troubleshooting</h2>
+  <h3>A site does not open</h3>
+  <p>Open Tools → Site Test. It checks the site with and without the VPN, finds filtered DNS answers, and tells you what to change.</p>
+  <h3>Connection test failed</h3>
+  <p>Check that the server is online and that its link is current. Open Logs to see what Xray reports. For servers that use a self-signed certificate, ask your provider for the certificate fingerprint.</p>
+  <h3>The extension says a port is busy</h3>
+  <p>Another app is using the port. The extension picks the next free port by itself; you can also set another port in its Settings.</p>
+  <h3>Still stuck?</h3>
+  <p>Report the problem on GitHub with your Windows version and the last lines of the log. Remove server addresses and keys before you share a log.</p>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span class="grow">© <span id="year" class="no-i18n">2026</span> V2Link · MIT License</span>
+    <a href="./">Home</a>
+    <a href="privacy.html">Privacy</a>
+    <a data-link="repo" href="#">Source Code</a>
+    <a data-link="issues" href="#">Report a Problem</a>
+  </div>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>

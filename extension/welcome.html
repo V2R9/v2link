@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Welcome to V2Link</title>
+  <link rel="stylesheet" href="ui.css">
+  <script src="theme.js"></script>
+  <style>
+    body { min-height: 100vh; }
+    .wrap { max-width: 620px; margin: 0 auto; padding: 56px 20px 80px; }
+    .hero { text-align: center; margin-bottom: 36px; }
+    .hero img { width: 88px; height: 88px; filter: drop-shadow(0 14px 30px rgba(10,132,255,.35)); }
+    .hero h1 { font: 700 34px/1.15 var(--font-d); letter-spacing: -.4px; margin-top: 18px; }
+    .hero p { font-size: 15px; color: var(--label-2); margin-top: 8px; line-height: 1.5; }
+    .step { display: flex; gap: 14px; margin-top: 28px; }
+    .num { width: 28px; height: 28px; border-radius: 50%; background: var(--blue); color: #fff; font: 600 14px/28px var(--font-d); text-align: center; flex: none; }
+    .step-body { flex: 1; min-width: 0; }
+    .step h2 { font: 600 18px/28px var(--font-d); letter-spacing: -.2px; }
+    .step p { color: var(--label-2); font-size: 13.5px; line-height: 1.55; margin: 4px 0 12px; }
+    .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .choice { text-align: start; padding: 14px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); border: 2px solid transparent; transition: .2s; }
+    .choice b { display: block; font-size: 14px; margin-bottom: 3px; }
+    .choice span { font-size: 12px; color: var(--label-2); line-height: 1.45; display: block; }
+    .choice.active { border-color: var(--blue); }
+    .card { background: var(--card); border-radius: 14px; padding: 16px; box-shadow: var(--shadow); }
+    ol { padding-inline-start: 18px; font-size: 13.5px; line-height: 1.7; color: var(--label); }
+    ol code, p code { font: 12px var(--mono); background: var(--fill); padding: 1px 5px; border-radius: 5px; }
+    .status { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--fill); font-size: 13px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--orange); flex: none; animation: pulse 1.4s infinite; }
+    .status.ok .dot { background: var(--green); animation: none; }
+    .status .grow { flex: 1; }
+    @keyframes pulse { 50% { opacity: .35; } }
+    .actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+    .row-inline { display: flex; align-items: center; gap: 10px; }
+    .row-inline input { width: 120px; font-family: var(--mono); }
+    .done { text-align: center; margin-top: 40px; padding: 26px; }
+    .done h2 { font: 600 20px var(--font-d); margin-bottom: 6px; }
+    .done p { color: var(--label-2); font-size: 13.5px; line-height: 1.55; }
+    .kbd { font: 600 12px var(--font); padding: 2px 7px; border-radius: 6px; background: var(--fill); }
+    @media (max-width: 520px) { .choices { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <img src="icons/logo.svg" alt="">
+    <h1>Welcome to V2Link</h1>
+    <p>Route your browser — and only your browser — through your own V2Ray, Xray, Hysteria2, WireGuard or Outline servers.</p>
+  </div>
+
+  <div class="step">
+    <div class="num">1</div>
+    <div class="step-body">
+      <h2>Choose an engine</h2>
+      <p>Browsers can't speak VLESS, VMess, Trojan or Shadowsocks themselves, so V2Link uses a small local engine.</p>
+      <div class="choices">
+        <button class="choice" data-mode="builtin"><b>Built-in Xray</b><span>Recommended. The free V2Link for Windows app runs Xray for you, started and stopped by the extension.</span></button>
+        <button class="choice" data-mode="external"><b>External app</b><span>You already run v2rayN, Nekoray or Hiddify. V2Link uses its local SOCKS port.</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="step" id="stepBuiltin">
+    <div class="num">2</div>
+    <div class="step-body">
+      <h2>Install V2Link for Windows</h2>
+      <p>The free V2Link app for Windows also runs the engine for this extension — there is nothing else to set up. Install it, open it once, then come back here.</p>
+      <div class="card">
+        <ol>
+          <li>Download V2Link for Windows and run <code>V2Link.exe</code>.</li>
+          <li>Keep “V2Link for Chrome &amp; Edge” on in its Settings (it is on by default).</li>
+          <li>Come back here — this page finds it by itself.</li>
+        </ol>
+        <div class="actions">
+          <button class="btn filled" id="getApp">Download V2Link for Windows</button>
+          <button class="btn tinted" id="recheck">Check Again</button>
+        </div>
+        <div class="status" id="status"><span class="dot"></span><span class="grow" id="statusText">Looking for the engine…</span></div>
+      </div>
+      <p style="margin-top:12px">V2Link for Windows is one portable file: no installer. Open it once and it registers itself for the extension.</p>
+    </div>
+  </div>
+
+  <div class="step hidden" id="stepExternal">
+    <div class="num">2</div>
+    <div class="step-body">
+      <h2>Set your app's SOCKS port</h2>
+      <p>Find the local SOCKS port in your app's settings (v2rayN: <code>10808</code>, Nekoray: <code>2080</code>). Turn off its “system proxy” so other apps aren't affected.</p>
+      <div class="card row-inline">
+        <input type="number" id="port" min="1" max="65535">
+        <button class="btn filled" id="savePort">Save</button>
+        <span id="portMsg" style="color:var(--green);font-size:13px"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">3</div>
+    <div class="step-body">
+      <h2>Add a server and connect</h2>
+      <p>Pin V2Link from the puzzle-piece menu in the toolbar, open it, go to <b>Servers → +</b>, and paste a <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code>, <code>wireguard://</code> or <code>ssconf://</code> link — or a subscription URL. Then press the power button.</p>
+      <p>Tip: press <span class="kbd">Alt</span> + <span class="kbd">Shift</span> + <span class="kbd">V</span> to connect or disconnect from anywhere.</p>
+    </div>
+  </div>
+
+  <div class="card done">
+    <h2>You're all set</h2>
+    <p>Only your browser uses the proxy. Your other apps keep their normal connection.</p>
+  </div>
+
+</div>
+<script src="i18n.js"></script>
+<script src="i18n-start.js"></script>
+<script src="common.js"></script>
+<script src="welcome.js"></script>
+</body>
+</html>

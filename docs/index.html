@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>V2Link — your own V2Ray, Xray, Hysteria2 and WireGuard servers on Windows and Chrome</title>
+  <meta name="description" content="V2Link is a free, open-source client for your own V2Ray, Xray, Hysteria2, WireGuard and Outline servers, for Windows and Chrome. No accounts, no tracking.">
+  <link rel="canonical" href="https://v2r9.github.io/v2link/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://v2r9.github.io/v2link/">
+  <meta property="og:title" content="V2Link — your own servers, on Windows and in Chrome">
+  <meta property="og:description" content="A free, open-source client for your own V2Ray, Xray, Hysteria2, WireGuard and Outline servers — for Windows and Chrome.">
+  <meta property="og:image" content="https://v2r9.github.io/v2link/img/windows.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"V2Link","operatingSystem":"Windows 10, Windows 11","applicationCategory":"NetworkingApplication","description":"A free, open-source client for your own V2Ray, Xray, Hysteria2, WireGuard and Outline servers, for Windows and Chrome.","url":"https://v2r9.github.io/v2link/","downloadUrl":"https://github.com/V2R9/v2link/releases/latest/download/V2Link.exe","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+  <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="site.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="icons/logo.svg" alt="">V2Link</a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#chrome">Chrome</a>
+      <a href="#download">Download</a>
+      <a href="guide.html">Guide</a>
+      <a href="#faq">FAQ</a>
+      <a data-link="repo">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <img class="logo" src="icons/logo.svg" alt="">
+    <h1>Your servers. Your rules.</h1>
+    <p class="lead">A free, open-source client for your own V2Ray, Xray, Hysteria2, WireGuard and Outline servers — for Windows and Chrome.</p>
+    <div class="cta">
+      <a class="btn filled" data-link="exe" href="#download"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download for Windows</a>
+      <a class="btn tinted" href="#chrome">V2Link for Chrome</a>
+    </div>
+    <div class="small">Free and open source · One portable file · No accounts · No tracking · Windows 10 and 11</div>
+    <div class="shot"><img src="img/windows.jpg" alt="V2Link for Windows" width="800" height="509"></div>
+  </div>
+
+  <section class="block wrap" id="features">
+    <h2>Everything in one app</h2>
+    <p class="sub">V2Link is not a VPN service. It connects to servers you own or rent, and gives you full control over what goes through them.</p>
+    <div class="grid">
+      <div class="card"><div class="ic blue"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/></svg></div>
+        <h3>Every popular protocol</h3><p>VLESS with REALITY and Vision, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard and Outline keys. Links, subscriptions, JSON and QR codes.</p></div>
+      <div class="card"><div class="ic green"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></div>
+        <h3>Auto · Best Server</h3><p>Picks the fastest server that works and switches by itself when one fails.</p></div>
+      <div class="card"><div class="ic indigo"><svg viewBox="0 0 24 24"><path d="M3 6h11M3 12h7M3 18h11"/><path d="m16 15 3 3 3-3M19 6v12"/></svg></div>
+        <h3>Smart routing</h3><p>Send each website, app, IP or country through the VPN, directly, or block it. Let your own country connect directly.</p></div>
+      <div class="card"><div class="ic purple"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
+        <h3>Whole system or just apps</h3><p>System proxy, TUN mode for every app including games and Telegram, or local ports only.</p></div>
+      <div class="card"><div class="ic red"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z"/></svg></div>
+        <h3>Firewall and kill switch</h3><p>Block apps, IPs and ports with Windows Firewall, and cut the internet if the VPN drops.</p></div>
+      <div class="card"><div class="ic teal"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="m8.6 10.7 6.8-3.4M8.6 13.3l6.8 3.4"/></svg></div>
+        <h3>Private LAN with friends</h3><p>Play LAN games, share folders and use Remote Desktop with friends anywhere, like being on the same network.</p></div>
+      <div class="card"><div class="ic orange"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div>
+        <h3>DNS, speed and site tests</h3><p>Encrypted DNS, popular public DNS servers in one list, a speed test, and a site test that shows why a site does not open.</p></div>
+      <div class="card"><div class="ic pink"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></svg></div>
+        <h3>Subscriptions and updates</h3><p>Subscriptions refresh on their own and show data used and days left. The app updates itself from GitHub.</p></div>
+    </div>
+  </section>
+
+  <section class="block wrap" id="chrome">
+    <h2>V2Link for Chrome</h2>
+    <p class="sub">Only the browser uses your server. Every other app keeps its normal connection.</p>
+    <div class="split">
+      <div>
+        <ul>
+          <li><b>Rules for each site</b><span>VPN, direct, blocked, or a specific server for any website.</span></li>
+          <li><b>Works with V2Link for Windows</b><span>The Windows app runs the engine for the extension. Nothing else to install.</span></li>
+          <li><b>Or with the app you already use</b><span>Point it at v2rayN, Nekoray or Hiddify instead.</span></li>
+          <li><b>Ad blocker and WebRTC protection</b><span>Built in, and it runs entirely in your browser.</span></li>
+          <li><b>Chrome, Edge and Brave</b><span>Press Alt + Shift + V to connect or disconnect.</span></li>
+        </ul>
+        <div class="actions"><a class="btn filled" data-link="chrome" data-store href="#download">Coming soon to the Chrome Web Store</a></div>
+      </div>
+      <div class="phone"><img src="img/chrome.jpg" alt="V2Link for Chrome" width="374" height="593"></div>
+    </div>
+  </section>
+
+  <section class="block wrap" id="download">
+    <h2>Download</h2>
+    <p class="sub">Always free. Every release is built from the source code on GitHub.</p>
+    <div class="dl">
+      <div class="card">
+        <h3>V2Link for Windows</h3>
+        <div class="meta">Windows 10 and 11 · one portable file, nothing to install · includes Xray-core</div>
+        <ol>
+          <li>Download V2Link.exe and run it from any folder (or a USB stick).</li>
+          <li>If Windows SmartScreen appears, choose More info, then Run anyway.</li>
+          <li>Add a server link or subscription and press Connect.</li>
+        </ol>
+        <div class="actions">
+          <a class="btn filled" data-link="exe" href="#">Download V2Link.exe</a>
+          <a class="btn gray" data-link="sha" href="#">SHA-256</a>
+        </div>
+      </div>
+      <div class="card">
+        <h3>V2Link for Chrome, Edge and Brave</h3>
+        <div class="meta">Uses V2Link for Windows as its engine, or v2rayN, Nekoray or Hiddify</div>
+        <ol>
+          <li>Install V2Link from the Chrome Web Store (it works in Edge and Brave too).</li>
+          <li>Open V2Link for Windows once, so the extension can use it.</li>
+          <li>Pin V2Link to the toolbar and press Connect.</li>
+        </ol>
+        <div class="actions">
+          <a class="btn filled" data-link="chrome" data-store href="#">Coming soon to the Chrome Web Store</a>
+        </div>
+      </div>
+    </div>
+    <p class="small" style="text-align:center">Older versions and release notes are on <a data-link="releases" href="#">GitHub Releases</a>.</p>
+  </section>
+
+  <section class="block wrap" id="faq">
+    <h2>Questions</h2>
+    <div class="faq">
+      <details><summary>Is V2Link a VPN service?</summary><p>No. V2Link is only the app. You need your own server, or a subscription from a provider you trust. It works with V2Ray, Xray, Hysteria2, WireGuard and Outline servers.</p></details>
+      <details><summary>Is it really free?</summary><p>Yes. V2Link is free and open source under the MIT license. There are no ads, no accounts and no paid plans.</p></details>
+      <details><summary>What does V2Link collect?</summary><p>Nothing. Your servers and settings stay on your computer. V2Link only connects to your servers, to the subscription links you add, and to GitHub when it checks for updates, which you can turn off.</p></details>
+      <details><summary>Why does Windows warn me about the app?</summary><p>The app is not signed with a paid certificate yet, so SmartScreen does not know it. You can check the file against the SHA-256 published with every release.</p></details>
+      <details><summary>Do I need administrator rights?</summary><p>Not for normal use. TUN mode, the Firewall page, the kill switch and changing Windows DNS ask for them when you turn them on.</p></details>
+      <details><summary>Does it work on macOS, Linux or phones?</summary><p>V2Link is for Windows and Chromium browsers for now. On phones you can scan a server's QR code with any V2Ray or Xray app.</p></details>
+      <details><summary>Is it legal to use?</summary><p>Proxy and VPN clients are legal in most countries, but some places restrict them. Check the laws where you live. You are responsible for how you use V2Link and your servers.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span class="grow">© <span id="year" class="no-i18n">2026</span> V2Link · MIT License</span>
+    <a href="guide.html">Guide</a>
+    <a href="privacy.html">Privacy</a>
+    <a data-link="repo" href="#">Source Code</a>
+    <a data-link="issues" href="#">Report a Problem</a>
+    <a href="https://github.com/XTLS/Xray-core">Powered by Xray-core</a>
+  </div>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>

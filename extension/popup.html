@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>V2Link</title>
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="popup.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+<div class="app">
+
+  <!-- ================= CONNECT ================= -->
+  <section class="page active" data-page="home">
+    <header class="nav">
+      <h1 class="large-title" id="appName">V2Link</h1>
+      <button class="icon-btn" id="helpBtn" title="Setup guide">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.5v.7"/><path d="M12 17h.01"/></svg>
+      </button>
+    </header>
+    <div class="scroll">
+      <div id="setupBanner" class="banner hidden">
+        <div class="banner-text"><b>V2Link for Windows needed</b><span>The built-in engine runs in the free V2Link for Windows app.</span></div>
+        <button class="btn filled" id="setupBtn">Set Up</button>
+      </div>
+
+      <div class="hero">
+        <button id="power" class="power" aria-label="Connect">
+          <span class="halo"></span>
+          <svg viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M6.6 7a7.5 7.5 0 1 0 10.8 0"/></svg>
+        </button>
+        <div id="stateLabel" class="state">Not Connected</div>
+        <div id="stateSub" class="state-sub">Click to connect</div>
+      </div>
+
+      <div class="group">
+        <button class="row" data-go="servers">
+          <span class="row-icon" id="curIcon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>
+          <span class="row-main"><span class="row-title" id="curName">Choose a Server</span><span class="row-sub" id="curAddr">No server selected</span></span>
+          <span class="tag hidden" id="curTag"></span>
+          <svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+      </div>
+
+      <div class="group stats">
+        <div class="stat"><span class="k">IP Address</span><span class="v mono" id="sIp">—</span></div>
+        <div class="stat"><span class="k">Location</span><span class="v" id="sLoc">—</span></div>
+        <div class="stat"><span class="k">Latency</span><span class="v" id="sPing">—</span></div>
+        <div class="stat"><span class="k">Duration</span><span class="v mono" id="sTime">—</span></div>
+      </div>
+
+      <div class="section-label">This Site</div>
+      <div class="group">
+        <div class="row" id="siteRow">
+          <img class="favicon" id="siteFav" alt="">
+          <span class="row-main"><span class="row-title" id="siteHost">—</span><span class="row-sub" id="siteState">—</span></span>
+        </div>
+        <div class="row plain pad-row">
+          <div class="segmented four" id="siteSeg">
+            <button data-v="auto">Auto</button><button data-v="proxy">VPN</button><button data-v="direct">Direct</button><button data-v="block">Block</button>
+          </div>
+        </div>
+      </div>
+      <div class="group hidden" id="noSite"><div class="row plain"><span class="row-main"><span class="row-sub">Open a website to set a rule for it.</span></span></div></div>
+
+      <div class="section-label">Other Sites</div>
+      <div class="segmented" id="routeSeg">
+        <button data-v="all">All via VPN</button>
+        <button data-v="bypass-country">Bypass Country</button>
+        <button data-v="selected">Rules Only</button>
+      </div>
+      <div class="group country-group" style="margin-top:10px">
+        <div class="row">
+          <span class="row-icon blue"><svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg></span>
+          <span class="row-main"><span class="row-title">Country</span><span class="row-sub country-tld"></span></span>
+          <select class="inline-select country-select"></select>
+        </div>
+      </div>
+
+      <div class="group" style="margin-top:12px">
+        <label class="row">
+          <span class="row-icon green"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+          <span class="row-main"><span class="row-title">Block Ads</span><span class="row-sub">Ads, pop-ups and ad trackers</span></span>
+          <span class="switch"><input type="checkbox" id="adblock"><i></i></span>
+        </label>
+      </div>
+
+      <div id="alert" class="alert hidden"></div>
+      <div class="spacer"></div>
+    </div>
+  </section>
+
+  <!-- ================= SERVERS ================= -->
+  <section class="page" data-page="servers">
+    <header class="nav">
+      <h1 class="large-title">Servers</h1>
+      <div class="nav-actions">
+        <button class="icon-btn" id="pingAllBtn" title="Test latency of all servers"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></button>
+        <button class="icon-btn" id="updateSubsBtn" title="Update subscriptions"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></svg></button>
+        <button class="icon-btn filled" id="addBtn" title="Add server"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+    </header>
+    <div class="scroll">
+      <div class="search-wrap">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="search" placeholder="Search">
+      </div>
+      <div class="segmented small sortseg" id="sortSeg"><button data-v="manual">Default</button><button data-v="name">Name</button><button data-v="latency">Latency</button></div>
+      <div id="serverGroups"></div>
+      <div class="spacer"></div>
+    </div>
+  </section>
+
+  <!-- ================= RULES ================= -->
+  <section class="page" data-page="rules">
+    <header class="nav">
+      <h1 class="large-title">Site Rules</h1>
+      <div class="nav-actions">
+        <button class="icon-btn filled" id="addRuleBtn" title="Add rule"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+    </header>
+    <div class="scroll">
+      <div class="section-label first">Sites without a rule</div>
+      <div class="segmented" id="routeSeg2">
+        <button data-v="all">All via VPN</button>
+        <button data-v="bypass-country">Bypass Country</button>
+        <button data-v="selected">Rules Only</button>
+      </div>
+      <div class="group country-group" style="margin-top:10px">
+        <div class="row">
+          <span class="row-icon blue"><svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg></span>
+          <span class="row-main"><span class="row-title">Country</span><span class="row-sub country-tld"></span></span>
+          <select class="inline-select country-select"></select>
+        </div>
+      </div>
+      <div class="footnote" id="routeNote"></div>
+      <div class="search-wrap" style="margin-top:14px">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="ruleSearch" placeholder="Search rules">
+      </div>
+      <div id="ruleGroups"></div>
+      <div class="section-label">Quick Add</div>
+      <div class="chips" id="quickAdd"></div>
+      <div class="footnote">A rule covers the site and all its subdomains. The most specific rule wins. “Block” works even when you're disconnected.</div>
+      <div class="spacer"></div>
+    </div>
+  </section>
+
+  <!-- ================= SETTINGS ================= -->
+  <section class="page" data-page="settings">
+    <header class="nav"><h1 class="large-title">Settings</h1></header>
+    <div class="scroll">
+
+      <div class="section-label first">Connection</div>
+      <div class="group">
+        <div class="row">
+          <span class="row-icon indigo"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg></span>
+          <span class="row-main"><span class="row-title">Engine</span></span>
+          <div class="segmented small" id="engineSeg"><button data-v="builtin">Built-in Xray</button><button data-v="external">External App</button></div>
+        </div>
+        <div class="row">
+          <span class="row-icon gray"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg></span>
+          <span class="row-main"><span class="row-title">Local SOCKS Port</span></span>
+          <input type="number" class="inline-input" id="port" min="1" max="65535">
+        </div>
+        <label class="row">
+          <span class="row-icon green"><svg viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M6.6 7a7.5 7.5 0 1 0 10.8 0"/></svg></span>
+          <span class="row-main"><span class="row-title">Reconnect on Startup</span></span>
+          <span class="switch"><input type="checkbox" id="autoConnect"><i></i></span>
+        </label>
+      </div>
+      <div class="footnote" id="engineNote"></div>
+
+      <div class="section-label">Anti-Filtering</div>
+      <div class="group">
+        <label class="row">
+          <span class="row-icon orange"><svg viewBox="0 0 24 24"><path d="M4 7h4M10 7h4M16 7h4M4 12h6M12 12h8M4 17h3M9 17h11"/></svg></span>
+          <span class="row-main"><span class="row-title">TLS Fragment</span><span class="row-sub">Splits the TLS handshake to slip past SNI filtering</span></span>
+          <span class="switch"><input type="checkbox" id="fragment"><i></i></span>
+        </label>
+        <div class="row sub-row" data-dep="fragment">
+          <span class="row-main"><span class="row-title">Packets</span></span>
+          <select class="inline-select" id="fragPackets"><option value="tlshello">TLS Hello</option><option value="1-1">First packet</option><option value="1-3">Packets 1–3</option><option value="1-5">Packets 1–5</option></select>
+        </div>
+        <div class="row sub-row" data-dep="fragment">
+          <span class="row-main"><span class="row-title">Length</span></span>
+          <input type="text" class="inline-input" id="fragLength" placeholder="100-200">
+        </div>
+        <div class="row sub-row" data-dep="fragment">
+          <span class="row-main"><span class="row-title">Interval (ms)</span></span>
+          <input type="text" class="inline-input" id="fragInterval" placeholder="10-20">
+        </div>
+        <label class="row">
+          <span class="row-icon teal"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><path d="M8 3v6M16 9v6M10 15v6"/></svg></span>
+          <span class="row-main"><span class="row-title">Multiplexing (Mux)</span><span class="row-sub">Reuses connections; skipped for Vision and XHTTP</span></span>
+          <span class="switch"><input type="checkbox" id="mux"><i></i></span>
+        </label>
+        <div class="row sub-row" data-dep="mux">
+          <span class="row-main"><span class="row-title">Concurrency</span></span>
+          <input type="number" class="inline-input" id="muxConcurrency" min="1" max="1024">
+        </div>
+      </div>
+      <div class="footnote">Built-in engine only. Changes apply right away.</div>
+
+      <div class="section-label">Privacy</div>
+      <div class="group">
+        <label class="row">
+          <span class="row-icon green"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+          <span class="row-main"><span class="row-title">Block Ads</span></span>
+          <span class="switch"><input type="checkbox" id="adblock2"><i></i></span>
+        </label>
+        <label class="row sub-row" data-dep="adblock">
+          <span class="row-main"><span class="row-title">Hide Empty Ad Spaces</span><span class="row-sub">Needs access to all sites</span></span>
+          <span class="switch"><input type="checkbox" id="adHide"><i></i></span>
+        </label>
+        <label class="row">
+          <span class="row-icon blue"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span>
+          <span class="row-main"><span class="row-title">Prevent WebRTC IP Leak</span></span>
+          <span class="switch"><input type="checkbox" id="webrtc"><i></i></span>
+        </label>
+      </div>
+
+      <div class="section-label">Subscriptions</div>
+      <div class="group">
+        <label class="row">
+          <span class="row-icon teal"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/></svg></span>
+          <span class="row-main"><span class="row-title">Auto-Update Every 12 Hours</span></span>
+          <span class="switch"><input type="checkbox" id="autoUpdate"><i></i></span>
+        </label>
+        <button class="row link plain" id="updateSubsBtn2"><span class="row-main"><span class="row-title">Update Now</span></span><span class="row-value" id="subsInfo"></span></button>
+      </div>
+
+      <div class="section-label">Appearance</div>
+      <div class="group pad">
+        <div class="segmented" id="themeSeg"><button data-v="system">System</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div>
+      </div>
+
+      <div class="section-label">Backup</div>
+      <div class="group">
+        <button class="row link plain" id="exportBtn"><span class="row-main"><span class="row-title">Export Servers, Rules &amp; Settings</span></span></button>
+        <button class="row link plain" id="importBackupBtn"><span class="row-main"><span class="row-title">Restore from Backup…</span></span></button>
+        <button class="row danger plain" id="clearBtn"><span class="row-main"><span class="row-title">Delete All Servers</span></span></button>
+      </div>
+
+      <div class="section-label">Engine &amp; Diagnostics</div>
+      <div class="group">
+        <div class="row">
+          <span class="row-icon gray" id="helperIcon"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg></span>
+          <span class="row-main"><span class="row-title" id="helperName">Engine</span><span class="row-sub" id="helperVer"></span></span>
+          <span class="row-value" id="helperStatus">Checking…</span>
+        </div>
+        <div class="row">
+          <span class="row-icon gray"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></span>
+          <span class="row-main"><span class="row-title">Xray Log Level</span></span>
+          <select class="inline-select" id="logLevel"><option value="warning">Warning</option><option value="info">Info</option><option value="debug">Debug</option><option value="error">Error</option><option value="none">None</option></select>
+        </div>
+        <button class="row link plain" id="logBtn"><span class="row-main"><span class="row-title">View Xray Log</span></span></button>
+        <button class="row link plain" id="guideBtn"><span class="row-main"><span class="row-title">Setup Guide</span></span></button>
+      </div>
+      <pre id="console" class="console hidden"></pre>
+
+      <div class="section-label">About</div>
+      <div class="group">
+        <div class="row about">
+          <img src="icons/logo.svg" alt="">
+          <span class="row-main"><span class="row-title">V2Link</span><span class="row-sub">Version <span id="version"></span></span></span>
+        </div>
+        <button class="row dev-row" id="devBtn">
+          <span class="row-icon dark"><svg viewBox="0 0 24 24" class="gh"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.2-3.4-1.2-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.4-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.7-1 2.7-1 .6 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2Z"/></svg></span>
+          <span class="row-main"><span class="row-title">Website, Help &amp; Source Code</span><span class="row-sub no-i18n">v2r9.github.io/v2link</span></span>
+          <svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+        <div class="row plain"><span class="row-main"><span class="row-title">Shortcut</span></span><span class="row-value" id="shortcut">Alt+Shift+V</span></div>
+        <button class="row link plain" id="shortcutBtn"><span class="row-main"><span class="row-title">Change Shortcut…</span></span></button>
+        <button class="row link plain" id="privacyBtn"><span class="row-main"><span class="row-title">Privacy Policy</span></span></button>
+      </div>
+      <div class="spacer"></div>
+    </div>
+  </section>
+
+  <!-- ================= TAB BAR ================= -->
+  <nav class="tabbar">
+    <button data-go="home" class="active"><svg viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M6.6 7a7.5 7.5 0 1 0 10.8 0"/></svg><span>Connect</span></button>
+    <button data-go="servers"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><span>Servers</span></button>
+    <button data-go="rules"><svg viewBox="0 0 24 24"><path d="M3 6h11M3 12h7M3 18h11"/><path d="m16 15 3 3 3-3M19 6v12"/></svg><span>Rules</span></button>
+    <button data-go="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span>Settings</span></button>
+  </nav>
+
+  <div class="sheet-backdrop" id="sheetBackdrop"></div>
+
+  <!-- ================= ADD SERVERS SHEET ================= -->
+  <div class="sheet" id="addSheet">
+    <div class="sheet-grabber"></div>
+    <div class="sheet-head">
+      <button class="sheet-cancel" data-close>Cancel</button>
+      <div class="sheet-title">Add Servers</div>
+      <button class="sheet-done" id="sheetAdd">Add</button>
+    </div>
+    <div class="sheet-body">
+      <div class="drop" id="drop">
+        <textarea id="input" spellcheck="false" placeholder="Paste links, a subscription URL or a config.json&#10;&#10;vless://  vmess://  trojan://  ss://&#10;ssconf:// (Outline)  https:// (subscription)&#10;&#10;…or drop a file here"></textarea>
+      </div>
+      <div class="sheet-actions">
+        <button class="btn gray" id="pasteBtn"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>Paste</button>
+        <button class="btn gray" id="fileBtn"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>Choose File</button>
+      </div>
+      <button class="btn tinted wide-btn" id="manualBtn"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Create Manually</button>
+      <div class="formats"><span>VLESS</span><span>Reality</span><span>VMess</span><span>Trojan</span><span>Shadowsocks</span><span>Outline</span><span>Subscription</span><span>Xray JSON</span></div>
+      <div id="importMsg" class="import-msg"></div>
+    </div>
+  </div>
+
+  <!-- ================= RULE SHEET ================= -->
+  <div class="sheet short" id="ruleSheet">
+    <div class="sheet-grabber"></div>
+    <div class="sheet-head">
+      <button class="sheet-cancel" data-close>Cancel</button>
+      <div class="sheet-title" id="ruleTitle">New Rule</div>
+      <button class="sheet-done" id="ruleSave">Save</button>
+    </div>
+    <div class="sheet-body">
+      <div class="group">
+        <div class="row">
+          <img class="favicon" id="ruleFav" alt="">
+          <input type="text" class="row-input" id="ruleDomain" placeholder="example.com" spellcheck="false" autocomplete="off">
+        </div>
+      </div>
+      <div class="footnote">Includes all subdomains, e.g. m.example.com.</div>
+      <div class="section-label">Action</div>
+      <div class="segmented" id="ruleAction"><button data-v="proxy">VPN</button><button data-v="direct">Direct</button><button data-v="block">Block</button></div>
+      <div id="ruleServerBox">
+        <div class="section-label">Server</div>
+        <div class="group" id="ruleServers"></div>
+        <div class="footnote" id="ruleServerNote"></div>
+      </div>
+      <div class="group" style="margin-top:22px" id="ruleDeleteBox">
+        <button class="row danger plain" id="ruleDelete"><span class="row-main"><span class="row-title">Delete Rule</span></span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SERVER EDITOR SHEET ================= -->
+  <div class="sheet" id="serverSheet">
+    <div class="sheet-grabber"></div>
+    <div class="sheet-head">
+      <button class="sheet-cancel" data-close>Cancel</button>
+      <div class="sheet-title" id="edTitle">Server</div>
+      <button class="sheet-done" id="edSave">Save</button>
+    </div>
+    <div class="sheet-body" id="edBody">
+      <div class="ed-hero">
+        <span class="tag" id="edTag"></span>
+        <span class="lat" id="edLat"></span>
+      </div>
+      <div class="note-card hidden" id="edDynamic">This is a dynamic Outline key. Its address and password are fetched again every time you connect.</div>
+
+      <div id="edForm">
+      <div class="section-label">General</div>
+      <div class="group form-group">
+        <div class="frow" data-show="new"><label>Protocol</label>
+          <select id="f_protocol"><option value="vless">VLESS</option><option value="vmess">VMess</option><option value="trojan">Trojan</option><option value="shadowsocks">Shadowsocks</option></select></div>
+        <div class="frow"><label>Name</label><input id="f_name" type="text" placeholder="My Server"></div>
+        <div class="frow" data-lock><label>Address</label><input id="f_address" type="text" placeholder="server.com or IP" spellcheck="false"></div>
+        <div class="frow" data-lock><label>Port</label><input id="f_port" type="number" min="1" max="65535" placeholder="443"></div>
+      </div>
+
+      <div class="section-label">Account</div>
+      <div class="group form-group">
+        <div class="frow" data-show="vless vmess"><label>UUID</label><input id="f_id" type="text" spellcheck="false" placeholder="xxxxxxxx-xxxx-…"><button class="frow-btn" id="genUuid" title="Generate">↻</button></div>
+        <div class="frow" data-show="vless"><label>Flow</label><select id="f_flow"><option value="">None</option><option value="xtls-rprx-vision">xtls-rprx-vision</option><option value="xtls-rprx-vision-udp443">xtls-rprx-vision-udp443</option></select></div>
+        <div class="frow" data-show="vless"><label>Encryption</label><input id="f_encryption" type="text" placeholder="none" spellcheck="false"></div>
+        <div class="frow" data-show="vmess"><label>Alter ID</label><input id="f_alterId" type="number" min="0"></div>
+        <div class="frow" data-show="vmess"><label>Encryption</label><select id="f_vmessSecurity"><option>auto</option><option>aes-128-gcm</option><option>chacha20-poly1305</option><option>none</option><option>zero</option></select></div>
+        <div class="frow" data-show="trojan shadowsocks" data-lock><label>Password</label><input id="f_password" type="text" spellcheck="false"></div>
+        <div class="frow" data-show="shadowsocks" data-lock><label>Method</label><select id="f_method">
+          <option>chacha20-ietf-poly1305</option><option>aes-256-gcm</option><option>aes-128-gcm</option><option>xchacha20-ietf-poly1305</option>
+          <option>2022-blake3-aes-128-gcm</option><option>2022-blake3-aes-256-gcm</option><option>2022-blake3-chacha20-poly1305</option><option>none</option></select></div>
+      </div>
+
+      <div data-show="vless vmess trojan">
+        <div class="section-label">Transport</div>
+        <div class="group form-group">
+          <div class="frow"><label>Network</label><select id="f_network">
+            <option value="tcp">TCP (RAW)</option><option value="ws">WebSocket</option><option value="grpc">gRPC</option><option value="xhttp">XHTTP</option>
+            <option value="httpupgrade">HTTPUpgrade</option><option value="kcp">mKCP</option><option value="http">HTTP/2</option></select></div>
+          <div class="frow" data-net="tcp kcp"><label>Header</label><select id="f_headerType"><option value="none">None</option><option value="http" data-net="tcp">HTTP</option>
+            <option value="srtp">SRTP</option><option value="utp">uTP</option><option value="wechat-video">WeChat Video</option><option value="dtls">DTLS</option><option value="wireguard">WireGuard</option></select></div>
+          <div class="frow" data-net="ws httpupgrade xhttp http tcp-http"><label>Path</label><input id="f_path" type="text" placeholder="/" spellcheck="false"></div>
+          <div class="frow" data-net="ws httpupgrade xhttp http tcp-http"><label>Host</label><input id="f_host" type="text" placeholder="optional" spellcheck="false"></div>
+          <div class="frow" data-net="grpc"><label>Service Name</label><input id="f_serviceName" type="text" spellcheck="false"></div>
+          <div class="frow" data-net="grpc"><label>Mode</label><select id="f_grpcMode"><option value="gun">Gun</option><option value="multi">Multi</option></select></div>
+          <div class="frow" data-net="xhttp"><label>Mode</label><select id="f_xhttpMode"><option>auto</option><option>packet-up</option><option>stream-up</option><option>stream-one</option></select></div>
+          <div class="frow" data-net="kcp"><label>Seed</label><input id="f_seed" type="text" spellcheck="false" placeholder="optional"></div>
+        </div>
+
+        <div class="section-label">Security</div>
+        <div class="group form-group">
+          <div class="frow"><div class="segmented small grow" id="f_security"><button data-v="none">None</button><button data-v="tls">TLS</button><button data-v="reality">Reality</button></div></div>
+          <div class="frow" data-sec="tls reality"><label>SNI</label><input id="f_sni" type="text" spellcheck="false" placeholder="server name"></div>
+          <div class="frow" data-sec="tls reality"><label>Fingerprint</label><select id="f_fp"><option value="">Default</option><option>chrome</option><option>firefox</option><option>safari</option><option>ios</option><option>android</option><option>edge</option><option>360</option><option>qq</option><option>random</option><option>randomized</option><option>randomizednoalpn</option><option>unsafe</option></select></div>
+          <div class="frow" data-sec="tls"><label>ALPN</label><input id="f_alpn" type="text" spellcheck="false" placeholder="h2,http/1.1"></div>
+          <label class="frow" data-sec="tls"><label>Allow Insecure</label><span class="switch"><input type="checkbox" id="f_allowInsecure"><i></i></span></label>
+          <div class="frow" data-sec="tls"><label>Certificate Pin</label><input id="f_pcs" type="text" spellcheck="false" placeholder="SHA-256 (optional)"></div>
+          <div class="frow" data-sec="reality"><label>Public Key</label><input id="f_pbk" type="text" spellcheck="false"></div>
+          <div class="frow" data-sec="reality"><label>Short ID</label><input id="f_sid" type="text" spellcheck="false"></div>
+          <div class="frow" data-sec="reality"><label>SpiderX</label><input id="f_spx" type="text" spellcheck="false" placeholder="/"></div>
+        </div>
+      </div>
+
+      </div>
+      <div class="note-card hidden" id="edJsonNote">Hysteria2 and WireGuard servers are edited as JSON.</div>
+
+      <div data-show="existing">
+        <div class="section-label">Sites Using This Server</div>
+        <div class="group" id="edRules"></div>
+        <div class="footnote">These sites always go through this server, whichever server is selected. Built-in engine only.</div>
+      </div>
+
+      <div class="section-label">Advanced</div>
+      <div class="group">
+        <button class="row link plain" id="edJsonToggle"><span class="row-main"><span class="row-title">Edit Raw JSON…</span></span></button>
+      </div>
+      <textarea id="edJson" class="json-area hidden" spellcheck="false"></textarea>
+
+      <div data-show="existing">
+        <div class="group" style="margin-top:22px">
+          <button class="row link plain" id="edPing"><span class="row-main"><span class="row-title">Test Latency</span></span></button>
+          <button class="row link plain" id="edCopy"><span class="row-main"><span class="row-title">Copy Share Link</span></span></button>
+          <button class="row link plain" id="edQr"><span class="row-main"><span class="row-title">Show QR Code</span></span></button>
+          <button class="row link plain" id="edDuplicate"><span class="row-main"><span class="row-title">Duplicate</span></span></button>
+          <button class="row danger plain" id="edDelete"><span class="row-main"><span class="row-title">Delete Server</span></span></button>
+        </div>
+      </div>
+      <div class="spacer"></div>
+    </div>
+  </div>
+
+  <div class="sheet short" id="qrSheet">
+    <div class="sheet-grabber"></div>
+    <div class="sheet-head"><button class="sheet-cancel" data-close>Close</button><div class="sheet-title" id="qrTitle">QR Code</div><button class="sheet-done" id="qrCopy">Copy</button></div>
+    <div class="sheet-body">
+      <div class="qr-box" id="qrBox"></div>
+      <div class="footnote center">Scan with V2Link or any V2Ray / Xray app on your phone.</div>
+    </div>
+  </div>
+
+  <input type="file" id="file" accept=".json,.txt,.conf,application/json,text/plain" multiple hidden>
+  <div id="toast" class="toast"></div>
+</div>
+<script src="i18n.js"></script>
+<script src="i18n-start.js"></script>
+<script src="qr.js"></script>
+<script src="common.js"></script>
+<script src="parser.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

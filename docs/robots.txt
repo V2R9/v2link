@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://v2r9.github.io/v2link/sitemap.xml
