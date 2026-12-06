@@ -1858,7 +1858,7 @@ $('logClear').onclick = async () => { await api('clearLogs'); refreshLog(); toas
 // =====================================================================
 // Settings
 // =====================================================================
-const BOUND = ['autoConnect', 'closeToTray', 'minimizeToTray', 'keepWarm', 'allowPlainVless', 'socksPort', 'httpPort', 'allowLan', 'blockQuic', 'tunMtu', 'tunIpv6', 'tunLeak',
+const BOUND = ['autoConnect', 'closeToTray', 'minimizeToTray', 'keepWarm', 'allowPlainVless', 'socksPort', 'httpPort', 'allowLan', 'blockQuic', 'tunMtu', 'tunIpv6', 'tunLeak', 'tunQuic',
   'fragment', 'fragPackets', 'fragLength', 'fragInterval', 'mux', 'muxConcurrency', 'accessLog', 'logLevel', 'autoUpdate', 'hotkey', 'autoCheckUpdate'];
 function renderSettings() {
   const s = S();

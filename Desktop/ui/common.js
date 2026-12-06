@@ -33,6 +33,7 @@
     tunDns: '1.1.1.1, 8.8.8.8',
     tunIpv6: true,
     tunLeak: true,
+    tunQuic: false,           // TUN: let QUIC (UDP 443) through the tunnel; off = browsers and Electron apps use TCP
     monitorEvery: 2,
     // DNS
     dnsRemote: 'cloudflare',  // resolves sites that go through the VPN (preset id or an address)

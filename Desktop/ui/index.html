@@ -553,6 +553,11 @@
             <span class="row-main"><span class="row-title">Prevent DNS Leaks</span><span class="row-sub">Blocks DNS that bypasses the tunnel</span></span>
             <span class="switch"><input type="checkbox" id="tunLeak"><i></i></span>
           </label>
+          <label class="row">
+            <span class="row-icon pink"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+            <span class="row-main"><span class="row-title">Allow QUIC</span><span class="row-sub">Off: browsers and apps like Claude or Discord use TCP, which is steadier through most servers</span></span>
+            <span class="switch"><input type="checkbox" id="tunQuic"><i></i></span>
+          </label>
         </div>
         <div class="footnote">TUN sends every app on this PC through V2Link — games, Telegram, everything. It needs administrator rights.</div>
 

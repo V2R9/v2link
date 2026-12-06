@@ -249,7 +249,9 @@
     const blockedApps = (fw.apps || []).filter((x) => x.enabled !== false).map((x) => String(x.name || x.path).split(/[\\/]/).pop());
     if (blockedApps.length) rules.push({ type: 'field', process: blockedApps, outboundTag: 'block' });
     if (blockedIps.length) rules.push({ type: 'field', ip: blockedIps, outboundTag: 'block' });
-    if (s.blockQuic) rules.push({ type: 'field', network: 'udp', port: '443', outboundTag: 'block' });
+    // QUIC through a proxy breaks partway on many servers (long streams stall: chat apps, video). In proxy mode
+    // browsers never use it; in TUN they would, so it is rejected there unless the user allows it, and they use TCP.
+    if (s.blockQuic || (tun && !s.tunQuic)) rules.push({ type: 'field', network: 'udp', port: '443', outboundTag: 'block' });
     if (opts && opts.lanSocks) rules.push({ type: 'field', ip: ['10.77.0.0/16'], outboundTag: 'lan' }); // V2Link LAN
     rules.push({ type: 'field', ip: [...PRIVATE_V4, ...PRIVATE_V6], outboundTag: 'direct' });
     rules.push({ type: 'field', domain: ['domain:localhost', 'regexp:\\.local$', 'regexp:\\.lan$'], outboundTag: 'direct' });
