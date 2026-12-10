@@ -101,6 +101,16 @@ namespace V2Link
                     return await NetTest.Speed(a.Str("kind", "down"), a.Int("port"), a.Int("seconds", 10), d => _form.Emit("speed", d));
                 case "speedStop": NetTest.Stop(); return true;
 
+                // ---------- server tests (a separate Xray with one port per server) ----------
+                case "benchStart": await Bench.I.Start(a.Str("config"), a.Int("waitPort")); return true;
+                case "benchStop": await Task.Run(() => Bench.I.Stop()); return true;
+                case "benchSpeed":
+                    return await NetTest.Speed(a.Str("kind", "down"), a.Int("port"), a.Int("seconds", 4), null, Bench.I.Cts);
+                case "udpPing":
+                    return await Bench.UdpPing(a.Int("port"), a.Str("target", "1.1.1.1"), a.Int("count", 12), a.Int("timeout", 1500), Bench.I.Cts.Token);
+                case "balancer":
+                    return await Task.Run(() => Bench.Override(a.Int("apiPort"), a.Str("balancer", "best"), a.Str("target", "")));
+
                 // ---------- DNS ----------
                 case "dnsTest":
                     return await DnsTools.Test(a.List("servers").OfType<Dictionary<string, object>>().ToList(), a.Str("domain", "google.com"), a.Int("timeout", 3000), a.Int("proxyPort"));

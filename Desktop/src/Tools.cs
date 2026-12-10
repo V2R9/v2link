@@ -239,11 +239,14 @@ namespace V2Link
         public static void Stop() { try { _cts?.Cancel(); } catch { } }
 
         /// <summary>kind: ping | down | up. Reports progress through report(mbps, fraction).</summary>
-        public static async Task<Dictionary<string, object>> Speed(string kind, int proxyPort, int seconds, Action<Dictionary<string, object>> report)
+        public static async Task<Dictionary<string, object>> Speed(string kind, int proxyPort, int seconds, Action<Dictionary<string, object>> report, CancellationTokenSource own = null)
         {
-            Stop();
-            var cts = _cts = new CancellationTokenSource();
-            seconds = Math.Max(3, Math.Min(seconds, 20));
+            // server tests bring their own cancel token, so they don't stop (or get stopped by) the Tools speed test
+            CancellationTokenSource cts;
+            if (own != null) cts = CancellationTokenSource.CreateLinkedTokenSource(own.Token);
+            else { Stop(); cts = _cts = new CancellationTokenSource(); }
+            report = report ?? (_ => { });
+            seconds = Math.Max(2, Math.Min(seconds, 20));
             using (var c = Client(proxyPort, seconds + 15))
             {
                 if (kind == "ping")
@@ -251,11 +254,16 @@ namespace V2Link
                     var times = new List<double>();
                     for (int i = 0; i < 8 && !cts.IsCancellationRequested; i++)
                     {
+                        if (i >= 2 && times.Count == 0) break; // a server that answered nothing twice is down: don't wait for six more
                         var sw = Stopwatch.StartNew();
                         try
                         {
-                            using (var r = await c.GetAsync("https://speed.cloudflare.com/__down?bytes=0", HttpCompletionOption.ResponseHeadersRead, cts.Token))
-                                if (r.IsSuccessStatusCode) times.Add(sw.Elapsed.TotalMilliseconds);
+                            using (var one = CancellationTokenSource.CreateLinkedTokenSource(cts.Token))
+                            {
+                                one.CancelAfter(8000);
+                                using (var r = await c.GetAsync("https://speed.cloudflare.com/__down?bytes=0", HttpCompletionOption.ResponseHeadersRead, one.Token))
+                                    if (r.IsSuccessStatusCode) times.Add(sw.Elapsed.TotalMilliseconds);
+                            }
                         }
                         catch (Exception) when (!cts.IsCancellationRequested) { }
                         report(new Dictionary<string, object> { ["kind"] = "ping", ["p"] = (i + 1) / 8.0, ["ms"] = times.Count > 0 ? (object)(int)times.Min() : null });

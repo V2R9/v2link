@@ -48,6 +48,13 @@
     return addr && !isPrivateHost(addr) ? addr : null;
   }
 
+  // XHTTP can download through a second server ("downloadSettings", often a CDN name): its own address and stream
+  function xhttpDownload(ob) {
+    const x = ob && ob.streamSettings && ob.streamSettings.xhttpSettings;
+    const d = x && ((x.extra && x.extra.downloadSettings) || x.downloadSettings);
+    return d && typeof d === 'object' && d.address ? d : null;
+  }
+
   // which TLS server an outbound talks to, for certificate pinning: host|port|sni
   function pinKey(ob) {
     const st = (ob && ob.streamSettings) || {};
@@ -106,6 +113,14 @@
           o.streamSettings = o.streamSettings || {};
           o.streamSettings.sockopt = Object.assign({}, o.streamSettings.sockopt, { domainStrategy: 'UseIP' });
         }
+        // the XHTTP download server too: otherwise Xray looks its name up through its own DNS, which goes through
+        // this same tunnel. When the download connection drops after the cached answer expired, the tunnel can't be
+        // rebuilt and every request fails until the user reconnects.
+        const dl = xhttpDownload(o);
+        if (dl && !isIpLit(dl.address) && ctx.hostIps[dl.address]) {
+          ctx.hosts[dl.address] = ctx.hostIps[dl.address];
+          dl.sockopt = Object.assign({}, dl.sockopt, { domainStrategy: 'UseIP' });
+        }
       }
     }
     // Xray 26 removed "allowInsecure"; use the certificate pin fetched at connect time instead
@@ -132,7 +147,9 @@
     }
     if (muxActive(s, profile)) {
       // QUIC inside Mux is slow; rejecting it makes browsers switch to TCP at once instead of waiting
-      o.mux = { enabled: true, concurrency: Number(s.muxConcurrency) || 8, xudpConcurrency: 16, xudpProxyUDP443: 'reject' };
+      // UDP (voice chat, games) is not put inside the shared Mux connection: there a big download delays every voice
+      // packet behind it and the ping jumps. Each UDP flow gets its own connection to the server instead.
+      o.mux = { enabled: true, concurrency: Number(s.muxConcurrency) || 8, xudpConcurrency: -1 };
     }
     return o;
   }
@@ -223,6 +240,23 @@
       const p = (st.profiles || []).find((x) => x.id === r.serverId);
       if (p) extraServers.set(r.serverId, 'srv-' + extraServers.size);
     }
+    // Voice & games (UDP) can use their own server: Discord voice, game traffic. 'auto' = the server that tests best for UDP
+    let udpTarget = null; // { outboundTag } or { balancerTag }
+    const udpPool = s.udpServer === 'auto' ? ((opts && opts.udpPool) || []).slice(0, 12) : [];
+    if (s.udpServer && s.routing !== 'selected') {
+      // 'direct': calls and games skip the VPN (lowest ping, when the network does not block them)
+      if (s.udpServer === 'direct') udpTarget = { outboundTag: 'direct' };
+      else if (s.udpServer === 'auto' && udpPool.length) {
+        udpPool.forEach((m, i) => { try { outbounds.push(prepareOutbound(m.outbound, 'udp-' + i, s, m, ctx)); } catch (e) { /* unusable here */ } });
+        if (outbounds.some((o) => /^udp-/.test(o.tag))) udpTarget = { balancerTag: 'voice' };
+      } else if (s.udpServer !== profile.id && s.udpServer !== 'auto' && s.udpServer !== 'direct') {
+        const up = (st.profiles || []).find((x) => x.id === s.udpServer);
+        if (up) {
+          if (!extraServers.has(up.id)) extraServers.set(up.id, 'srv-' + extraServers.size);
+          udpTarget = { outboundTag: extraServers.get(up.id) };
+        }
+      }
+    }
     for (const [id, tag] of extraServers) { const xp = st.profiles.find((x) => x.id === id); outbounds.push(prepareOutbound(xp.outbound, tag, s, xp, ctx)); }
     // direct connections resolve names with V2Link's DNS below (never Windows', which may be filtered or loop into TUN)
     outbounds.push({ tag: 'direct', protocol: 'freedom', settings: { domainStrategy: strategy } });
@@ -245,6 +279,8 @@
     rules.push({ type: 'field', inboundTag: ['probe-direct'], outboundTag: 'direct' });
     // TUN: every DNS question from every app is answered by V2Link's DNS (no filtered answers, no leaks)
     if (tun) rules.push({ type: 'field', inboundTag: ['tun-in'], port: '53', outboundTag: 'dns-out' });
+    // V2Link's server tests (xray-test.exe) measure each server directly, not through this tunnel
+    if (tun) rules.push({ type: 'field', inboundTag: ['tun-in'], process: ['xray-test.exe'], outboundTag: 'direct' });
     const blockedIps = (fw.ips || []).filter((x) => x.enabled !== false).flatMap((x) => rangeToCidrs(x.value));
     const blockedApps = (fw.apps || []).filter((x) => x.enabled !== false).map((x) => String(x.name || x.path).split(/[\\/]/).pop());
     if (blockedApps.length) rules.push({ type: 'field', process: blockedApps, outboundTag: 'block' });
@@ -279,6 +315,7 @@
       rules.push({ type: 'field', ip: ['geoip:' + cc], outboundTag: 'direct' });
       needIp = true;
     }
+    if (udpTarget) rules.push({ type: 'field', network: 'udp', ...udpTarget });
     if (s.routing === 'selected') rules.push({ type: 'field', network: 'tcp,udp', outboundTag: 'direct' });
 
     // ---- DNS ----
@@ -312,6 +349,15 @@
     const hosts = Object.assign(parseHosts(s.dnsHosts), ctx.hosts);
     if (pool) for (const r of rules) if (r.outboundTag === 'proxy') { delete r.outboundTag; r.balancerTag = 'best'; }
 
+    // Auto: Xray measures the servers itself (by ping); for speed or voice V2Link tests them and switches the balancer
+    // through the API, without reconnecting (calls and downloads keep going)
+    const balancers = [];
+    if (pool) balancers.push({ tag: 'best', selector: ['auto-'], strategy: { type: 'leastPing' }, fallbackTag: outbounds[0].tag });
+    if (udpTarget && udpTarget.balancerTag) balancers.push({ tag: 'voice', selector: ['udp-'], strategy: { type: 'leastPing' }, fallbackTag: outbounds.find((o) => /^udp-/.test(o.tag)).tag });
+    const subjects = [...(pool ? ['auto-'] : []), ...(udpTarget && udpTarget.balancerTag ? ['udp-'] : [])];
+    const every = s.autoBy === 'ping' || !s.autoBy ? Math.max(1, Number(s.autoEvery) || 1) : 1;
+    const apiPort = Number(s.metricsPort || 10813) + 1;
+
     return {
       log: { loglevel: s.logLevel || 'warning', access: s.accessLog ? '__ACCESS_LOG__' : 'none', dnsLog: false },
       stats: {},
@@ -325,9 +371,47 @@
       dns: { tag: dnsTag, ...(Object.keys(hosts).length ? { hosts } : {}), servers, queryStrategy: strategy },
       routing: {
         domainStrategy: needIp ? 'IPIfNonMatch' : 'AsIs', rules,
-        ...(pool ? { balancers: [{ tag: 'best', selector: ['auto-'], strategy: { type: 'leastPing' }, fallbackTag: outbounds[0].tag }] } : {}),
+        ...(balancers.length ? { balancers } : {}),
       },
-      ...(pool ? { observatory: { subjectSelector: ['auto-'], probeUrl: 'https://www.gstatic.com/generate_204', probeInterval: '1m', enableConcurrency: true } } : {}),
+      ...(subjects.length ? {
+        observatory: { subjectSelector: subjects, probeUrl: 'https://www.gstatic.com/generate_204', probeInterval: every + 'm', enableConcurrency: true },
+        api: { tag: 'api', listen: '127.0.0.1:' + apiPort, services: ['RoutingService'] },
+      } : {}),
+    };
+  }
+
+  // Server tests: one HTTP port (speed, ping) and one SOCKS port (UDP) per server, each going straight to its server.
+  // list: [{ profile }], base: first port. Returns { config, ports: [{ id, http, socks, error }] }.
+  function buildBenchConfig(st, list, base, opts) {
+    const s = { ...st.settings, mux: false }; // measure the server itself, without Mux
+    const ctx = { hosts: {}, aliasN: 0, hostIps: (opts && opts.hostIps) || {}, pins: (opts && opts.pins) || {} };
+    const inbounds = [], outbounds = [], rules = [], ports = [];
+    list.forEach((p, i) => {
+      const http = base + i * 2, socks = http + 1;
+      try {
+        outbounds.push(prepareOutbound(p.outbound, 'b-' + i, s, p, ctx));
+        inbounds.push({ tag: 'bh-' + i, listen: '127.0.0.1', port: http, protocol: 'http', settings: {} });
+        inbounds.push({ tag: 'bs-' + i, listen: '127.0.0.1', port: socks, protocol: 'socks', settings: { auth: 'noauth', udp: true } });
+        rules.push({ type: 'field', inboundTag: ['bh-' + i, 'bs-' + i], outboundTag: 'b-' + i });
+        ports.push({ id: p.id, http, socks });
+      } catch (e) { ports.push({ id: p.id, error: e.message }); }
+    });
+    if (s.fragment) {
+      outbounds.push({
+        tag: 'fragment', protocol: 'freedom',
+        settings: { fragment: { packets: s.fragPackets || 'tlshello', length: s.fragLength || '100-200', interval: s.fragInterval || '10-20' } },
+        streamSettings: { sockopt: { tcpNoDelay: true } },
+      });
+    }
+    outbounds.push({ tag: 'direct', protocol: 'freedom' });
+    return {
+      ports,
+      config: {
+        log: { loglevel: 'warning', access: 'none' },
+        inbounds, outbounds,
+        dns: { ...(Object.keys(ctx.hosts).length ? { hosts: ctx.hosts } : {}), servers: ['localhost'] },
+        routing: { domainStrategy: 'AsIs', rules },
+      },
     };
   }
 
@@ -344,9 +428,11 @@
       const st2 = ob.settings || {};
       if (ob.protocol === 'wireguard') (st2.peers || []).forEach((p) => { const m = String(p.endpoint || '').match(/^(.+):\d+$/); if (m) out.add(m[1]); });
       else { const srv = (st2.vnext && st2.vnext[0]) || (st2.servers && st2.servers[0]) || st2; if (srv && srv.address) out.add(srv.address); }
+      const dl = xhttpDownload(ob);
+      if (dl) out.add(dl.address);
     }
     return [...out].filter((h) => !isIpLit(h) && !/\.lan$/.test(h));
   }
 
-  root.V2Config = { buildConfig, bypassList, rangeToCidrs, pinKey, muxEligible, muxActive, plainVlessAddress, serverHosts, parseHosts, dnsAddrs, TUN_V4, TUN_V6 };
+  root.V2Config = { buildConfig, buildBenchConfig, bypassList, rangeToCidrs, pinKey, muxEligible, muxActive, plainVlessAddress, serverHosts, parseHosts, dnsAddrs, TUN_V4, TUN_V6 };
 })(typeof self !== 'undefined' ? self : globalThis);

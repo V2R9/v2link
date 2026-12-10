@@ -3,7 +3,7 @@
   "name": "V2Link — V2Ray & Outline Proxy",
   "short_name": "V2Link",
   "homepage_url": "https://v2r9.github.io/v2link/",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "Use your own V2Ray, Xray, Hysteria2, WireGuard or Outline servers in your browser. Per-site rules, auto best server, ad blocking.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtFFC+j59GfuhlIQyGQdI8AhjAmFmqmsju0s8gaVd570k+nAWIZMVdfW1HOECYhwj5ZK2fkTJZ8roPNoS8KrWchIylXbM3+hGMBzaxfxZlYmeUqZgXFtfhh6MdUT9zQ0BDLAO9FahUzi4L8Y846ZFoKAydlCMsLCu+Ob3E13br9Kvh/u1sFyRtRjk0yFj+6ZxSvWweZkFw8Ypy0VZJD6bbchyCXFoiYZnGoQpwktzg9E4VpOLyEpnHx3gAEqABnkAJMuytSIE0EdKBvFrtSWMjqwaPG5paWXPLyO3YjBePkD1gq5wQVEZQm+/xZtntOTiWcYDgl7oZJ25tX9VawlITwIDAQAB",
   "minimum_chrome_version": "116",

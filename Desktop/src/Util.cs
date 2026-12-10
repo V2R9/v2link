@@ -54,6 +54,8 @@ namespace V2Link
         }
 
         public static string Xray => Path.Combine(CoreDir, "xray.exe");
+        // a copy of xray.exe for server tests: its own name lets TUN send its traffic straight out (not back into the tunnel)
+        public static string XrayTest => Path.Combine(CoreDir, "xray-test.exe");
     }
 
     static class Json

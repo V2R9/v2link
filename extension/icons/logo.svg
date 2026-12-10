@@ -1,8 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
-    <linearGradient id="v" x1="14" y1="0" x2="86" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#64d2ff"/><stop offset=".5" stop-color="#0a84ff"/><stop offset="1" stop-color="#bf5af2"/>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c2c30"/><stop offset="1" stop-color="#0e0e10"/>
+    </linearGradient>
+    <linearGradient id="lit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#b8b8be"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9c9ca3"/><stop offset="1" stop-color="#55555b"/>
     </linearGradient>
   </defs>
-  <path d="M14 18 50 84 86 18" fill="none" stroke="url(#v)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="3" y="3" width="94" height="94" rx="21" fill="url(#tile)"/>
+  <rect x="3.75" y="3.75" width="92.5" height="92.5" rx="20.25" fill="none" stroke="#ffffff" stroke-opacity=".09" stroke-width="1.5"/>
+  <!-- a sharp, folded V: lit left face, shaded right face -->
+  <path d="M17 25h15.5L50 61.5V81Z" fill="url(#lit)"/>
+  <path d="M83 25H67.5L50 61.5V81Z" fill="url(#shade)"/>
 </svg>

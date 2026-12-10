@@ -11,6 +11,9 @@
     browserHost: true,        // let V2Link for Chrome/Edge use this app as its engine
     autoCheckUpdate: true,    // look for a new version on GitHub once a day
     autoPool: 'all',          // Auto (best server) chooses from: 'all' | 'mine' | a subscription id
+    autoBy: 'ping',           // Auto picks the server with the best: 'ping' | 'down' | 'up' | 'voice' (UDP for calls and games)
+    autoEvery: 5,             // …checked every N minutes
+    udpServer: '',            // voice & games (UDP): '' = same as the main server | 'direct' = without the VPN | 'auto' = best for voice | a server id
     socksPort: 10808,
     httpPort: 10809,
     metricsPort: 10813,

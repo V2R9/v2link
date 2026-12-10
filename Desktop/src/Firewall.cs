@@ -206,7 +206,7 @@ namespace V2Link
                     Sys.WriteAtomic(KsFile, Json.Stringify(saved));
                 }
                 RemoveGroup(pol, KsGroup);
-                var programs = new List<string> { Paths.Xray, Paths.ExePath };
+                var programs = new List<string> { Paths.Xray, Paths.XrayTest, Paths.ExePath };
                 programs.AddRange(allowApps.Where(File.Exists));
                 foreach (var app in programs.Distinct(StringComparer.OrdinalIgnoreCase))
                 {

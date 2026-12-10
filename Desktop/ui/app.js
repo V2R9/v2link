@@ -225,10 +225,22 @@ async function fetchPins(p) {
   }));
 }
 
+// servers that voice & games (UDP) may use besides the main one: one chosen server, or the candidates for "Best for Voice"
+function udpProfiles() {
+  const v = S().udpServer;
+  if (!v || v === 'direct') return [];
+  if (v === 'auto') return autoPool().slice(0, 12);
+  const p = state.profiles.find((x) => x.id === v);
+  return p ? [p] : [];
+}
+
 function startArgs(p) {
   const s = S();
-  const cfg = V2Config.buildConfig(state, p, { hostIps: rt.hostIps || {}, pins: rt.pins || {}, lanSocks: rt.lanRunning ? lanPorts().socks : 0 });
-  rt.autoNames = p.auto ? p.pool.map((m) => m.name) : null; rt.autoNow = null;
+  rt.udpPool = s.udpServer === 'auto' ? udpProfiles() : [];
+  rt.connPool = p.auto ? p.pool : null; // the servers behind auto-0, auto-1… in this connection's config
+  const cfg = V2Config.buildConfig(state, p, { hostIps: rt.hostIps || {}, pins: rt.pins || {}, lanSocks: rt.lanRunning ? lanPorts().socks : 0, udpPool: rt.udpPool });
+  rt.autoNames = p.auto ? p.pool.map((m) => m.name) : null; rt.autoNow = null; rt.autoPick = null; rt.voicePick = null;
+  rt.benchAt = 0;
   return {
     config: JSON.stringify(cfg, null, 2), mode: s.mode, server: p.name,
     socksPort: s.socksPort, httpPort: s.httpPort, metricsPort: s.metricsPort, bypass: V2Config.bypassList(),
@@ -268,6 +280,8 @@ async function connect() {
     }
     await resolveServerHosts(p);
     await fetchPins(p);
+    const extraUdp = udpProfiles().filter((x) => !poolOf(p).includes(x));
+    if (extraUdp.length) { const v = { auto: true, pool: extraUdp }; await resolveServerHosts(v); await fetchPins(v); }
     const r = await api('start', startArgs(p));
     rt.connected = true; rt.since = r.since || Date.now(); rt.mode = r.mode; rt.pid = r.pid;
     rt.ip = null; rt.loc = null; rt.ping = null; rt.hist = []; rt.lastStats = null;
@@ -423,7 +437,7 @@ function renderHome() {
 
   $('curName').textContent = p ? p.name : 'Choose a Server';
   $('curAddr').textContent = !p ? 'No server selected' : p.auto
-    ? (rt.connected && rt.autoNow ? `Using ${rt.autoNow.name} · ${rt.autoNow.delay} ms` : `Fastest of ${p.pool.length} servers`) : `${p.address}:${p.port}`;
+    ? (rt.connected && rt.autoNow ? `Using ${rt.autoNow.name} · ${rt.autoNow.text || rt.autoNow.delay + ' ms'}` : `Fastest of ${p.pool.length} servers`) : `${p.address}:${p.port}`;
   const tag = $('curTag');
   if (p && p.auto) { tag.className = 'tag auto'; tag.textContent = 'auto'; }
   else if (p) { const k = p.kind === 'outline' ? 'outline' : p.protocol === 'shadowsocks' ? 'ss' : p.protocol; tag.className = 'tag ' + k; tag.textContent = k === 'shadowsocks' ? 'SS' : k; }
@@ -515,7 +529,7 @@ function saveSettings(patch) {
 // =====================================================================
 // Traffic stats + chart
 // =====================================================================
-const isVpnTag = (k) => k === 'proxy' || k.startsWith('srv-') || k.startsWith('auto-');
+const isVpnTag = (k) => k === 'proxy' || k.startsWith('srv-') || k.startsWith('auto-') || k.startsWith('udp-');
 async function pollStats() {
   if (!rt.connected) { rt.up = rt.down = 0; return; }
   let st;
@@ -535,7 +549,7 @@ async function pollStats() {
     rt.down = Math.max(0, (cur.down - rt.lastStats.down) / dt);
   }
   rt.lastStats = cur; rt.lastStatsAt = now; rt.stats = cur;
-  if (rt.autoNames && st.observatory) {
+  if (rt.autoNames && st.observatory && !rt.autoPick) {
     const best = Object.values(st.observatory).filter((o) => o && o.alive && /^auto-\d+$/.test(o.outbound_tag || ''))
       .sort((a, b) => a.delay - b.delay)[0];
     const now2 = best ? { name: rt.autoNames[+best.outbound_tag.slice(5)] || best.outbound_tag, delay: best.delay } : null;
@@ -623,7 +637,7 @@ function renderServers() {
     const opts = [['all', 'All Servers'], ['mine', 'My Servers'], ...state.subs.map((x) => [x.id, x.name])];
     html += `<div class="group"><div class="row server auto-row${auto ? ' active' : ''}${auto && rt.connected ? ' connected' : ''}" data-id="auto">
       <span class="check"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span>
-      <span class="row-main"><span class="row-title">Auto · Best Server</span><span class="row-sub">${auto && rt.connected && rt.autoNow ? `Using ${esc(rt.autoNow.name)} · ${rt.autoNow.delay} ms` : 'Uses the fastest server that works, and switches if it fails'}</span></span>
+      <span class="row-main"><span class="row-title">Auto · Best Server</span><span class="row-sub">${auto && rt.connected && rt.autoNow ? `Using ${esc(rt.autoNow.name)} · ${esc(rt.autoNow.text || rt.autoNow.delay + ' ms')}` : ({ down: 'Uses the server with the fastest download', up: 'Uses the server with the fastest upload', voice: 'Uses the best server for voice and games' }[S().autoBy] || 'Uses the fastest server that works, and switches if it fails')}</span></span>
       <select class="inline-select" id="autoPool" title="Choose from">${opts.map(([v, n]) => `<option value="${esc(v)}"${v === from ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
       <span class="tag auto">auto</span></div></div>`;
   }
@@ -1858,10 +1872,25 @@ $('logClear').onclick = async () => { await api('clearLogs'); refreshLog(); toas
 // =====================================================================
 // Settings
 // =====================================================================
-const BOUND = ['autoConnect', 'closeToTray', 'minimizeToTray', 'keepWarm', 'allowPlainVless', 'socksPort', 'httpPort', 'allowLan', 'blockQuic', 'tunMtu', 'tunIpv6', 'tunLeak', 'tunQuic',
+const BOUND = ['autoConnect', 'closeToTray', 'minimizeToTray', 'keepWarm', 'allowPlainVless', 'socksPort', 'httpPort', 'allowLan', 'blockQuic', 'tunMtu', 'tunIpv6', 'tunLeak', 'tunQuic', 'autoBy', 'autoEvery', 'udpServer',
   'fragment', 'fragPackets', 'fragLength', 'fragInterval', 'mux', 'muxConcurrency', 'accessLog', 'logLevel', 'autoUpdate', 'hotkey', 'autoCheckUpdate'];
+const UDP_SUBS = {
+  '': 'Same server as everything else',
+  direct: 'Without the VPN — lowest ping, if your network allows the game or call',
+  auto: 'The server that tests best for voice; checked again every few minutes',
+};
 function renderSettings() {
   const s = S();
+  // Voice & Games: same server, direct, best for voice, or one server
+  const us = $('udpServer');
+  if (us) {
+    const list = state.profiles.filter((p) => !isNotice(p));
+    if (s.udpServer && !['direct', 'auto'].includes(s.udpServer) && !list.some((p) => p.id === s.udpServer)) s.udpServer = '';
+    us.innerHTML = [['', 'Same as Main Server'], ['direct', 'Direct (No VPN)'], ['auto', 'Best for Voice (Auto)'], ...list.map((p) => [p.id, p.name])]
+      .map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join('');
+    $('udpServerSub').textContent = UDP_SUBS[s.udpServer] ?? 'Calls and games use this server; everything else uses the main one';
+  }
+  $('autoBySub').textContent = { ping: 'Xray checks every server’s ping itself', down: 'Tests download speed through each server', up: 'Tests upload speed through each server', voice: 'Tests UDP ping, jitter and loss — best for Discord and games' }[s.autoBy || 'ping'];
   for (const k of BOUND) {
     const el = $(k);
     if (!el) continue;

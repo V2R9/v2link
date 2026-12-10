@@ -343,6 +343,10 @@
         <div class="footnote">Measured with Cloudflare's speed test. Compare “Through VPN” with “Without VPN” to see what your server costs you.</div>
         <div class="group hidden" id="speedHist"></div>
 
+        <div class="group-head"><div class="section-label">Compare Servers</div><div class="segmented small" id="benchBy"><button data-v="ping">Ping</button><button data-v="down">Download</button><button data-v="up">Upload</button><button data-v="voice">Voice</button></div></div>
+        <div class="group" id="benchList"></div>
+        <div class="bench-go"><span class="footnote" id="benchNote"></span><button class="btn filled" id="benchStart">Test All Servers</button></div>
+
         <div class="section-label">Site Test</div>
         <div class="group">
           <div class="row"><input type="text" class="row-input" id="siteInput" placeholder="youtube.com" spellcheck="false"><button class="btn filled" id="siteGo">Test</button></div>
@@ -531,6 +535,34 @@
           </label>
         </div>
 
+        <div class="section-label">Auto · Best Server</div>
+        <div class="group">
+          <div class="row">
+            <span class="row-icon green"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span>
+            <span class="row-main"><span class="row-title">Choose By</span><span class="row-sub" id="autoBySub">What “best” means when Auto picks a server</span></span>
+            <select class="inline-select" id="autoBy">
+              <option value="ping">Lowest Ping</option>
+              <option value="down">Fastest Download</option>
+              <option value="up">Fastest Upload</option>
+              <option value="voice">Voice &amp; Games (UDP)</option>
+            </select>
+          </div>
+          <div class="row">
+            <span class="row-icon gray"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg></span>
+            <span class="row-main"><span class="row-title">Check Every</span><span class="row-sub" id="autoEverySub">Auto tests the servers again and switches if another one is better</span></span>
+            <select class="inline-select" id="autoEvery">
+              <option value="1">1 minute</option>
+              <option value="2">2 minutes</option>
+              <option value="5">5 minutes</option>
+              <option value="10">10 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="60">1 hour</option>
+            </select>
+          </div>
+        </div>
+        <div class="footnote">Switching happens without reconnecting: calls and downloads keep going. Speed checks use some data (a few MB per server each time), so a longer interval saves data.</div>
+
         <div class="section-label">TUN Mode</div>
         <div class="group">
           <button class="row plain" data-go="dns">
@@ -553,6 +585,11 @@
             <span class="row-main"><span class="row-title">Prevent DNS Leaks</span><span class="row-sub">Blocks DNS that bypasses the tunnel</span></span>
             <span class="switch"><input type="checkbox" id="tunLeak"><i></i></span>
           </label>
+          <div class="row">
+            <span class="row-icon purple"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+            <span class="row-main"><span class="row-title">Voice &amp; Games (UDP)</span><span class="row-sub" id="udpServerSub">Discord voice, calls and online games</span></span>
+            <select class="inline-select" id="udpServer"></select>
+          </div>
           <label class="row">
             <span class="row-icon pink"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
             <span class="row-main"><span class="row-title">Allow QUIC</span><span class="row-sub">Off: browsers and apps like Claude or Discord use TCP, which is steadier through most servers</span></span>
@@ -828,5 +865,6 @@
 <script src="qr.js"></script>
 <script src="app.js"></script>
 <script src="features.js"></script>
+<script src="bench.js"></script>
 </body>
 </html>

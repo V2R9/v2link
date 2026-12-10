@@ -9,7 +9,7 @@
     <RootNamespace>V2Link</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>assets\v2link.ico</ApplicationIcon>
-    <Version>1.5.1</Version>
+    <Version>1.6.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>V2Link Desktop</Product>
     <Description>V2Link Desktop</Description>

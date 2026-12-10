@@ -118,7 +118,7 @@
 
 /* ---------- v2.1 additions ---------- */
 .brand { display: flex; align-items: center; gap: 9px; }
-.brand img { width: 30px; height: 30px; filter: drop-shadow(0 3px 8px rgba(10,132,255,.35)); }
+.brand img { width: 30px; height: 30px; filter: drop-shadow(0 2px 6px rgba(0,0,0,.35)); }
 .section-label.first { margin-top: 4px; }
 .favicon { width: 28px; height: 28px; border-radius: 7px; flex: none; background: var(--fill); object-fit: contain; padding: 4px; }
 .pad-row { padding-top: 0; padding-bottom: 10px; min-height: 0; }
@@ -467,3 +467,10 @@ button.row:hover, label.row:hover { background: color-mix(in srgb, var(--fill) 5
 .pick-row { cursor: pointer; }
 .mono-t { font-family: var(--mono); font-size: 13px; }
 .table td.mono, .mono-t { font-family: "Cascadia Mono", Consolas, monospace; font-weight: 400; }
+
+/* Tools → Compare Servers */
+.bench-go { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0 4px; }
+.bench-go .footnote { padding: 0 0 0 16px; flex: 1; }
+.bench-row .row-sub.bad { color: var(--red); }
+.bench-row.best .row-title { font-weight: 600; }
+.btn.small { padding: 4px 12px; font-size: 12px; min-height: 0; }
