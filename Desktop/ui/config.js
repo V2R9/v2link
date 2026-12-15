@@ -28,6 +28,7 @@
     return out;
   }
 
+  const XMUX = { maxConcurrency: '6-10', hMaxRequestTimes: '600-900', hMaxReusableSecs: '60-120', hKeepAlivePeriod: 15 };
   const MUX_PROTOCOLS = ['vless', 'vmess', 'trojan', 'shadowsocks'];
   // Mux keeps one warm connection to the server and runs every request inside it (no new handshake per site).
   function muxEligible(ob) {
@@ -122,6 +123,21 @@
           dl.sockopt = Object.assign({}, dl.sockopt, { domainStrategy: 'UseIP' });
         }
       }
+    }
+    // XHTTP runs many requests inside a few long-lived connections, and Xray keeps reusing each one for 30-50
+    // minutes. When the network chokes one of them (it stays open but nothing gets through), every new request
+    // lands in it and fails until it expires: "request failed" for most of an hour. Taking new requests to a
+    // fresh connection every 1-2 minutes, and spreading them over a few connections, keeps a choked one short-lived.
+    // A server link that sets its own xmux keeps it.
+    const xs = o.streamSettings && o.streamSettings.network === 'xhttp' && o.streamSettings.xhttpSettings;
+    if (xs) {
+      const withXmux = (x) => {
+        if (x.xmux || (x.extra && x.extra.xmux)) return;
+        x.extra = Object.assign({}, x.extra, { xmux: { ...XMUX } });
+      };
+      withXmux(xs);
+      const dl = xhttpDownload(o);
+      if (dl && (!dl.network || dl.network === 'xhttp')) withXmux((dl.xhttpSettings = dl.xhttpSettings || {}));
     }
     // Xray 26 removed "allowInsecure"; use the certificate pin fetched at connect time instead
     const tls = o.streamSettings && o.streamSettings.tlsSettings;

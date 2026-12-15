@@ -401,6 +401,41 @@ async function warmUp(all) {
 }
 setInterval(() => warmUp(false), 30000);
 
+// Watchdog: the connection to the server can get choked by the network while it stays "connected" — then
+// everything (Claude, DNS, sites) times out until it is rebuilt. Check the tunnel every 15 s; when it stops
+// answering twice in a row while the internet itself works, restart the core, which opens fresh connections.
+const WATCH_EVERY = 15000;
+rt.watch = { fails: 0, last: 0, recent: [] };
+async function watchTunnel() {
+  const w = rt.watch;
+  if (!rt.connected || rt.busy || (rt.bench && rt.bench.running) || Date.now() - (rt.since || 0) < 20000) { w.fails = 0; return; }
+  const P = probePorts();
+  let r;
+  try { r = await api('health', { port: P.vpn, directPort: P.direct, timeout: 8000 }); } catch (e) { return; }
+  if (r.ok) { w.fails = 0; return; }
+  if (!r.internet) { w.fails = 0; return; } // no internet at all: nothing a reconnect could fix
+  if (++w.fails < 2 || rt.busy || !rt.connected) return;
+  w.fails = 0;
+  w.recent = w.recent.filter((t) => Date.now() - t < 10 * 60000);
+  if (Date.now() - w.last < 45000) return; // just did one: give the new connections time
+  const p = activeProfile();
+  if (!p) return;
+  w.last = Date.now(); w.recent.push(w.last);
+  rt.busy = true; render();
+  try {
+    const st = await api('start', startArgs(p));
+    rt.connected = true; rt.since = st.since || Date.now(); rt.pid = st.pid; rt.mode = st.mode;
+    api('note', { msg: `Tunnel stopped answering (${p.name || 'server'}); reconnected` }).catch(() => {});
+    if (w.recent.length >= 3) toast('The server keeps getting stuck on this network — try another server', 'err');
+  } catch (e) { rt.connected = false; showAlert(e.message); }
+  rt.busy = false; render(); updateTray();
+}
+setInterval(() => {
+  if (rt.watch.running) return; // a check can take up to 16 s
+  rt.watch.running = true;
+  watchTunnel().catch(() => {}).finally(() => { rt.watch.running = false; });
+}, WATCH_EVERY);
+
 function showAlert(msg) { const a = $('alert'); a.textContent = msg; a.classList.remove('hidden'); go('home'); }
 function hideAlert() { $('alert').classList.add('hidden'); }
 

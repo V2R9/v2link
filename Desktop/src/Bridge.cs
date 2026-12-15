@@ -83,6 +83,8 @@ namespace V2Link
                         catch { return new object[0]; }
                     }
                 case "fetch": return await Fetch(a.Str("url"), a.Int("proxyPort"));
+                case "health": return await Health(a.Int("port"), a.Int("directPort"), a.Int("timeout", 8000));
+                case "note": Log.Write(a.Str("msg")); return true;
                 case "fetchSub": return await FetchSub(a.Str("url"), a.Int("proxyPort"));
 
                 // ---------- app updates, browser extension, links, shortcut ----------
@@ -356,6 +358,28 @@ namespace V2Link
                         return BitConverter.ToString(sha.ComputeHash(raw)).Replace("-", "").ToLowerInvariant();
                 }
             }
+        }
+
+        /// <summary>Is the tunnel answering? A tiny request through it; if that fails, the same without the VPN,
+        /// so a stuck tunnel can be told apart from no internet at all.</summary>
+        static async Task<object> Health(int port, int directPort, int timeout)
+        {
+            async Task<long> Try(int p)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                using (var c = Downloader.Client(p))
+                {
+                    c.Timeout = TimeSpan.FromMilliseconds(Math.Max(2000, timeout));
+                    using (var r = await c.GetAsync("https://www.gstatic.com/generate_204", HttpCompletionOption.ResponseHeadersRead))
+                        return (int)r.StatusCode < 500 ? sw.ElapsedMilliseconds : -1;
+                }
+            }
+            long ms = -1;
+            try { ms = await Try(port); } catch (Exception) { }
+            if (ms >= 0) return new Dictionary<string, object> { ["ok"] = true, ["ms"] = ms };
+            bool net = false;
+            if (directPort > 0) try { net = await Try(directPort) >= 0; } catch (Exception) { }
+            return new Dictionary<string, object> { ["ok"] = false, ["internet"] = net };
         }
 
         static async Task<string> Fetch(string url, int proxyPort)
