@@ -243,9 +243,9 @@ async function tuneRun() {
 }
 
 // ---------- who uses it now ----------
-async function liveLoad() { if (rt.page !== 'boost' || document.hidden) return; const r = await api('liveUse').catch(() => null); if (r) { rt.live = r; liveShow(); } }
+async function liveLoad() { if (rt.page !== 'boost' || document.hidden) return; const r = await api('liveUse').catch(() => null); if (r) { rt.using = r; liveShow(); } }
 function liveShow() {
-  const r = rt.live; if (!r) return; const list = r.rows.slice(0, 7), top = Math.max(20000, ...list.map((x) => x.rate)), held = new Set(WK().on && WK().hold ? weakApps().map((p) => p.toLowerCase()) : []); loadIcons(list.map((x) => x.path));
+  const r = rt.using; if (!r) return; const list = r.rows.slice(0, 7), top = Math.max(20000, ...list.map((x) => x.rate)), held = new Set(WK().on && WK().hold ? weakApps().map((p) => p.toLowerCase()) : []); loadIcons(list.map((x) => x.path));
   calmList($('liveList'), list, (x) => programKey(x.path), (x) => `<div class="row use-row" data-path="${esc(x.path)}">${appIcon(x.path, x.name)}<span class="row-main"><span class="row-title">${esc(x.name)}</span><span class="bar"><i style="width:${(r.exact ? x.down / top * 100 : Math.max(2, x.rate / top * 100)).toFixed(1)}%"></i><i style="width:${(r.exact ? x.up / top * 100 : 0).toFixed(1)}%"></i></span></span><span class="row-value num">${r.exact ? `↓ ${speed(x.down)}<br>↑ ${speed(x.up)}` : speed(x.rate)}</span><button class="btn gray small" data-hold ${isFixed(x.path) || held.has(x.path.toLowerCase()) ? 'disabled' : ''}>${held.has(x.path.toLowerCase()) ? 'waits' : 'Pause 1 h'}</button></div>`, { empty: '<div class="empty-row">Nothing uses much right now.</div>' });
   $('liveNote').textContent = r.exact ? 'download and upload' : 'about, download and upload together';
 }

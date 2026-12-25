@@ -66,6 +66,7 @@ namespace V2Link
             BuildTrayMenu(new Dictionary<string, object>());
 
             Core.I.Crashed += err => Emit("core-exit", new Dictionary<string, object> { ["error"] = err });
+            Core.I.CardLost += () => Emit("card-lost", null);
             LanCore.I.Crashed += err => Emit("lan-exit", new Dictionary<string, object> { ["error"] = err });
             Guard.Changed += () => { Emit("guard", null); if (_ask != null) UI(() => { _ask.Refresh_(); return true; }); };
             Guard.Asked += () => { if (Guard.Popup) UI(() => { ShowAsk(); return true; }); else Notify("App approval", "A program is waiting for your answer."); };
@@ -74,6 +75,8 @@ namespace V2Link
             Games.Changed += (id, name, on) => Emit("game", new Dictionary<string, object> { ["id"] = id, ["name"] = name, ["on"] = on });
             Boost.Changed += on => Emit("boost", Boost.State());
             SystemEvents.SessionEnding += (s, e) => { try { Core.I.Stop(); } catch { } try { LanCore.I.Stop(); } catch { } };
+            SystemEvents.SessionSwitch += (s, e) => { if (e.Reason == SessionSwitchReason.SessionLock) _locked = true; else if (e.Reason == SessionSwitchReason.SessionUnlock) _locked = false; else return; try { UI(() => { Rest(); return true; }); } catch { } };
+            _tray.MouseMove += (s, e) => { if (Math.Abs(Environment.TickCount - _tipAt) < 900) return; _tipAt = Environment.TickCount; ShowTip(); };
             SystemEvents.PowerModeChanged += (s, e) => { if (e.Mode == PowerModes.Resume) Emit("resume", null); };
 
             var h1 = Handle;      // make sure handles exist even when we start hidden
@@ -103,7 +106,8 @@ namespace V2Link
             _initStarted = true;
             try
             {
-                var browserArgs = "--disable-features=msSmartScreenProtection --no-proxy-server";
+                // While the window is hidden its page draws nothing, but the watch over the connection goes on in it: its clock must not be slowed down
+                var browserArgs = "--disable-features=msSmartScreenProtection,IntensiveWakeUpThrottling --disable-background-timer-throttling --disable-renderer-backgrounding --no-proxy-server";
                 var dbg = Environment.GetEnvironmentVariable("V2LINK_DEBUG_PORT");
                 if (!string.IsNullOrEmpty(dbg)) browserArgs += " --remote-debugging-port=" + dbg;
                 var opts = new CoreWebView2EnvironmentOptions(browserArgs);
@@ -112,7 +116,7 @@ namespace V2Link
                 _env = env;
                 _dev = StartArgs.Contains("--dev") || _uiDir != null;
                 _host.Open("index.html", _dev);
-                _ready = true;
+                _ready = true; Rest();
             }
             catch (Exception ex)
             {
@@ -135,6 +139,26 @@ namespace V2Link
             return f();
         }
 
+        // ---------- rest ----------
+        bool _locked, _seen = true; CoreWebView2Controller _page; int _tipAt;
+
+        /// <summary>
+        /// Tells the page whether anybody can see it. The web control doesn't do that when its window is closed to the tray or
+        /// minimized: the page then believes it is in view and goes on drawing maps and charts all day.
+        /// </summary>
+        void Rest(bool coming = false)
+        {
+            if (!_ready || IsDisposed) return; bool see = coming || (Visible && WindowState != FormWindowState.Minimized && !_locked); if (see == _seen) return; _seen = see;
+            try
+            {
+                if (_page == null) _page = typeof(WebView2).GetField("_coreWebView2Controller", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(_web) as CoreWebView2Controller;
+                if (_page != null) _page.IsVisible = see;
+            }
+            catch (Exception e) { Log.Error("Rest", e); }
+            try { _web.CoreWebView2.MemoryUsageTargetLevel = see ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low; } catch (Exception) { /* an older WebView2 */ }
+        }
+        protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Rest(); }
+
         // ---------- window / tray ----------
         protected override void SetVisibleCore(bool value)
         {
@@ -147,6 +171,7 @@ namespace V2Link
         {
             UI(() =>
             {
+                Rest(true); // the page wakes up first, so the window doesn't open empty
                 Show();
                 if (WindowState == FormWindowState.Minimized) WindowState = _lastState;
                 Activate();
@@ -190,7 +215,7 @@ namespace V2Link
 
         protected override void OnResize(EventArgs e)
         {
-            base.OnResize(e);
+            base.OnResize(e); Rest();
             if (WindowState == FormWindowState.Minimized)
             {
                 if (_minToTray && Visible && !_firstShow) BeginInvoke((Action)(() => { if (WindowState == FormWindowState.Minimized) HideToTray(); }));
@@ -265,20 +290,18 @@ namespace V2Link
                 _tray.Icon = on ? _iconOn : _iconOff;
                 Icon = on ? _iconOn : _iconOff;
                 _trayBase = on ? "V2Link — Connected" + (string.IsNullOrEmpty(server) ? "" : " · " + server) : "V2Link — Not connected";
-                SetTrayTip(null);
+                SetTrayTip(null); ShowTip();
                 return true;
             });
         }
 
-        /// <summary>Tray tooltip: status line + optional live line (speeds). Windows limits it to 127 chars.</summary>
-        public void SetTrayTip(string extra)
+        volatile string _tipLine;
+        /// <summary>The live line (speeds) of the tray's tooltip. Handing a text to Windows is slow, so that waits until the mouse is at the icon.</summary>
+        public void SetTrayTip(string extra) => _tipLine = extra;
+        void ShowTip()
         {
-            UI(() =>
-            {
-                var t = string.IsNullOrEmpty(extra) || !_connected ? _trayBase : _trayBase + "\n" + extra;
-                SetNotifyIconText(_tray, t.Length > 127 ? t.Substring(0, 127) : t);
-                return true;
-            });
+            var extra = _tipLine; var t = string.IsNullOrEmpty(extra) || !_connected ? _trayBase : _trayBase + "\n" + extra; if (string.IsNullOrEmpty(t)) return; // Windows shows up to 127 characters
+            SetNotifyIconText(_tray, t.Length > 127 ? t.Substring(0, 127) : t);
         }
 
         // NotifyIcon.Text refuses more than 63 chars; the shell itself allows 127.

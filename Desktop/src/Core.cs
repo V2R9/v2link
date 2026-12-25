@@ -84,7 +84,7 @@ namespace V2Link
         /// <summary>Starts Xray with the given config. mode: "proxy" (system proxy), "tun" or "manual" (ports only).</summary>
         public async Task Start(string configJson, string mode, int socksPort, int httpPort, int metricsPort, string bypass)
         {
-            Stop();
+            Stop(); if (mode == "tun") await CardAway(CardName, 5000);
             if (!File.Exists(Paths.Xray)) throw new Exception("Xray core is missing. Open Settings → Core and download it.");
             if (mode == "tun")
             {
@@ -139,13 +139,44 @@ namespace V2Link
 
             if (mode == "proxy") SysProxy.Set("127.0.0.1:" + httpPort, bypass);
             Log.Write($"Core started (mode {mode}, pid {p.Id})");
+            if (mode == "tun") { _cardSeen = false; _cardGone = 0; int pid = p.Id; var since = DateTime.UtcNow; _card = new System.Threading.Timer(_ => { try { WatchCard(pid, since); } catch (Exception e) { Log.Error("Core.Card", e); } }, null, 2000, 2500); }
+        }
+
+        // ---------- the virtual network card of Whole PC mode ----------
+        [DllImport("iphlpapi.dll", CharSet = CharSet.Unicode)] static extern int ConvertInterfaceAliasToLuid(string alias, out ulong luid);
+        [DllImport("iphlpapi.dll")] static extern int GetIfEntry2(IntPtr row);
+        public const string CardName = "V2Link"; System.Threading.Timer _card; bool _cardSeen; int _cardGone;
+        /// <summary>The engine runs, but its network card is gone: programs are online without the VPN, or not at all.</summary>
+        public event Action CardLost;
+
+        /// <summary>0: there is no such network card, 1: it is on, more: it is there but not on. (Windows remembers the name of a card long after it is gone, so the card itself is asked for.)</summary>
+        static int Card(string name)
+        {
+            if (ConvertInterfaceAliasToLuid(name, out var luid) != 0) return 0; var row = Marshal.AllocHGlobal(1360);
+            try { for (int i = 0; i < 1360; i += 8) Marshal.WriteInt64(row, i, 0); Marshal.WriteInt64(row, (long)luid); return GetIfEntry2(row) == 0 ? Marshal.ReadInt32(row, 1156) : 0; } finally { Marshal.FreeHGlobal(row); }
+        }
+        public static bool CardUp(string name) => Card(name) == 1;
+        /// <summary>
+        /// Windows takes the card of an engine away a moment after that engine has ended. A new one with the same name, made in that
+        /// time, is taken away with it. So a new engine waits until the old card is gone.
+        /// </summary>
+        public static async Task CardAway(string name, int ms)
+        {
+            if (Card(name) == 0) return; var w = Stopwatch.StartNew(); while (w.ElapsedMilliseconds < ms && Card(name) != 0) await Task.Delay(60);
+            await Task.Delay(300); Log.Write($"The network card of the engine before was gone after {w.ElapsedMilliseconds} ms");
+        }
+        void WatchCard(int pid, DateTime since)
+        {
+            if (Mode != "tun" || Pid != pid) return; if (CardUp(CardName)) { _cardSeen = true; _cardGone = 0; return; }
+            if (!_cardSeen ? DateTime.UtcNow - since < TimeSpan.FromSeconds(60) : ++_cardGone < 2) return; // on a busy PC it takes its time to appear
+            _card?.Dispose(); _card = null; Log.Write(_cardSeen ? "The virtual network card has disappeared" : "The virtual network card did not appear"); CardLost?.Invoke();
         }
 
         public void Stop()
         {
             Process p;
             lock (_lock) { p = _proc; _proc = null; }
-            _stopping = true;
+            _stopping = true; _card?.Dispose(); _card = null;
             SysProxy.Restore();
             if (p == null) return;
             try

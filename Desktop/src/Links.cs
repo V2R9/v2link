@@ -42,29 +42,41 @@ namespace V2Link
         }
         static List<Link> _list; static int _listAt; static readonly object Cache = new object();
 
+        [DllImport("iphlpapi.dll")] static extern int GetAdaptersAddresses(int family, int flags, IntPtr reserved, IntPtr buffer, ref int size);
+        [DllImport("iphlpapi.dll")] static extern int GetIfEntry2(IntPtr row);
+
+        /// <summary>
+        /// The cards with a way to the internet, asked from Windows directly. .NET's own list also collects DNS and DHCP settings
+        /// each time and takes two hundred times as long; asked every few seconds, that alone was most of V2Link's CPU time.
+        /// </summary>
         static List<Link> Read()
         {
-            var res = new List<Link>();
-            foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+            var res = new List<Link>(); int size = 40000; var buf = Marshal.AllocHGlobal(size); var row = Marshal.AllocHGlobal(1360);
+            try
             {
-                try
+                int e = 111; for (int k = 0; k < 3 && e == 111; k++) { e = GetAdaptersAddresses(2 /*IPv4*/, 0x80 | 2 | 4 | 8 /*gateways; no anycast, multicast, DNS*/, IntPtr.Zero, buf, ref size); if (e == 111) buf = Marshal.ReAllocHGlobal(buf, (IntPtr)size); }
+                if (e != 0) return res;
+                IPAddress First(IntPtr at, Func<IPAddress, bool> good) { for (; at != IntPtr.Zero; at = Marshal.ReadIntPtr(at, 8)) { var a = Marshal.ReadIntPtr(at, 16); if (a == IntPtr.Zero || Marshal.ReadInt16(a) != 2) continue; var ip = new IPAddress((uint)Marshal.ReadInt32(a, 4)); if (good(ip)) return ip; } return null; }
+                for (var n = buf; n != IntPtr.Zero; n = Marshal.ReadIntPtr(n, 8))
                 {
-                    if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType == NetworkInterfaceType.Loopback || n.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
-                    if (NotReal.Any(x => n.Description.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0 || n.Name.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0)) continue;
-                    var p = n.GetIPProperties();
-                    var gw = p.GatewayAddresses.Select(g => g.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !a.Equals(IPAddress.Any)); if (gw == null) continue;
-                    var ip = p.UnicastAddresses.FirstOrDefault(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !a.Address.ToString().StartsWith("169.254."))?.Address; if (ip == null) continue;
-                    var v4 = p.GetIPv4Properties(); var st = n.GetIPStatistics();
-                    var l = new Link { Id = n.Id, Name = n.Name, Desc = n.Description, Ip = ip.ToString(), Gateway = gw.ToString(), Index = v4.Index, Mtu = v4.Mtu, Rate = n.Speed, Rx = st.BytesReceived, Tx = st.BytesSent };
-                    l.Kind = Regex.IsMatch(n.Description, "Remote NDIS|RNDIS|Apple Mobile Device|iPhone", RegexOptions.IgnoreCase) ? "phone"
-                        : Regex.IsMatch(n.Description, "Bluetooth", RegexOptions.IgnoreCase) ? "bluetooth"
-                        : n.NetworkInterfaceType == NetworkInterfaceType.Wwanpp || n.NetworkInterfaceType == NetworkInterfaceType.Wwanpp2 ? "mobile"
-                        : n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? (Regex.IsMatch(l.Gateway, @"^(172\.20\.10\.1|192\.168\.4[39]\.1|192\.168\.137\.1)$") ? "hotspot" : "wifi") : "cable";
-                    if (n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) Wifi.Fill(l);
-                    res.Add(l);
+                    try
+                    {
+                        int type = Marshal.ReadInt32(n, 100); if (Marshal.ReadInt32(n, 104) != 1 /*up*/ || type == 24 /*loopback*/ || type == 131 /*tunnel*/) continue;
+                        string name = Marshal.PtrToStringUni(Marshal.ReadIntPtr(n, 72)) ?? "", desc = Marshal.PtrToStringUni(Marshal.ReadIntPtr(n, 64)) ?? ""; if (NotReal.Any(x => desc.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0)) continue;
+                        var gw = First(Marshal.ReadIntPtr(n, 208), a => !a.Equals(IPAddress.Any)); if (gw == null) continue; var ip = First(Marshal.ReadIntPtr(n, 24), a => !a.ToString().StartsWith("169.254.")); if (ip == null) continue;
+                        var l = new Link { Id = Marshal.PtrToStringAnsi(Marshal.ReadIntPtr(n, 16)), Name = name, Desc = desc, Ip = ip.ToString(), Gateway = gw.ToString(), Index = Marshal.ReadInt32(n, 4), Mtu = Marshal.ReadInt32(n, 96), Rate = Marshal.ReadInt64(n, 192) };
+                        for (int k = 0; k < 1360; k += 8) Marshal.WriteInt64(row, k, 0); Marshal.WriteInt32(row, 8, l.Index); if (GetIfEntry2(row) == 0) { l.Rx = Marshal.ReadInt64(row, 1208); l.Tx = Marshal.ReadInt64(row, 1280); }
+                        l.Kind = Regex.IsMatch(desc, "Remote NDIS|RNDIS|Apple Mobile Device|iPhone", RegexOptions.IgnoreCase) ? "phone"
+                            : Regex.IsMatch(desc, "Bluetooth", RegexOptions.IgnoreCase) ? "bluetooth"
+                            : type == 243 || type == 244 ? "mobile"
+                            : type == 71 ? (Regex.IsMatch(l.Gateway, @"^(172\.20\.10\.1|192\.168\.4[39]\.1|192\.168\.137\.1)$") ? "hotspot" : "wifi") : "cable";
+                        if (type == 71) Wifi.Fill(l);
+                        res.Add(l);
+                    }
+                    catch (Exception x) { Log.Error("Links.All", x); }
                 }
-                catch (Exception e) { Log.Error("Links.All", e); }
             }
+            finally { Marshal.FreeHGlobal(buf); Marshal.FreeHGlobal(row); }
             return res.OrderBy(l => l.Index).ToList();
         }
 

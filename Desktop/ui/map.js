@@ -38,7 +38,7 @@
       this.g = this.back.getContext('2d'); this.f = this.top.getContext('2d'); this.state = 'off'; this.from = this.to = null; this.others = []; this.flow = [0, 0]; this.view = null; this.lit = 0; this.dots = []; this.owe = [0, 0]; this.t = 0; this.wave = -1; this.hover = null;
       const tag = (c) => { const x = document.createElement('div'); x.className = 'map-tag ' + c; box.append(x); return x; }; this.tagA = tag('home'); this.tagB = tag('server'); this.tip = document.createElement('div'); this.tip.className = 'map-tip'; box.append(this.tip);
       this.colors(); new ResizeObserver(() => { this.size(); }).observe(box); new IntersectionObserver((e) => { this.seen = e[e.length - 1].isIntersecting; this.run(); }).observe(box); this.seen = true;
-      document.addEventListener('visibilitychange', () => this.run());
+      document.addEventListener('visibilitychange', () => this.run()); for (const n of ['focus', 'blur']) root.addEventListener(n, () => this.run());
       box.addEventListener('pointermove', (e) => { if (e.target.closest('button, .segmented')) return this.point(null); const r = box.getBoundingClientRect(); this.mx = e.clientX - r.left; this.my = e.clientY - r.top; if (!this.hq) this.hq = setTimeout(() => { this.hq = 0; this.point(this.at(this.mx, this.my)); }, 40); });
       box.addEventListener('pointerleave', () => { clearTimeout(this.hq); this.hq = 0; this.point(null); }); this.size();
     }
@@ -109,7 +109,7 @@
         const n = Math.max(1, Math.round((P.pts.length - 1) * this.lit)), e = P.pts[n], gr = f.createLinearGradient(...P.a, ...P.b); gr.addColorStop(0, c(col.ink, .95)); gr.addColorStop(.45, c(col.on, 1)); gr.addColorStop(1, c(col.on, 1));
         for (const [lw, al] of [[9, .1], [5, .2], [2.2, 1]]) { f.globalAlpha = al; f.strokeStyle = gr; f.lineWidth = lw; f.beginPath(); P.pts.slice(0, n + 1).forEach((p, i) => (i ? f.lineTo(p[0], p[1]) : f.moveTo(p[0], p[1]))); f.stroke(); } f.globalAlpha = 1; if (this.lit < 1) this.ball(e, col.on, 3.4);
       }
-      if (on && this.lit === 1 && !still) this.pulses(P, dt); else this.dots = [];
+      if (on && this.lit === 1 && this.flows()) this.pulses(P, dt); else this.dots = [];
       this.ball(P.a, col.ink, 3.6); this.ring(P.a, col.ink, 8, .5); if (!P.open) { this.ball(P.b, on && this.lit === 1 ? col.on : col.dim, 4); this.ring(P.b, on ? col.on : col.dim, 9, .55); }
       if (this.wave >= 0 && this.lit === 1) { this.wave += dt * .9; if (this.wave > 1 || still) this.wave = -1; else for (const k of [0, .25]) { const t = this.wave - k; if (t > 0) this.ring(P.b, col.on, 9 + t * 62, (1 - t) * .7); } }
     }
@@ -117,10 +117,10 @@
     ring(p, k, r, a) { const f = this.f; f.strokeStyle = `rgba(${k.join()},${Math.max(0, a)})`; f.lineWidth = 1.2; f.beginPath(); f.arc(p[0], p[1], r, 0, 7); f.stroke(); }
     /** the more traffic, the more of them: downloads run towards you, uploads away */
     pulses(P, dt) {
-      this.flow.forEach((b, i) => { this.owe[i] += (b > 300 ? Math.min(5, .45 + Math.log2(1 + b / 9000) * .55) : 0) * dt; while (this.owe[i] >= 1) { this.owe[i]--; if (this.dots.length < 26) this.dots.push({ i, at: 0, v: .42 + Math.random() * .16 }); } });
+      this.flow.forEach((b, i) => { this.owe[i] += (b > 6000 ? Math.min(5, .45 + Math.log2(1 + b / 9000) * .55) : 0) * dt; while (this.owe[i] >= 1) { this.owe[i]--; if (this.dots.length < 14) this.dots.push({ i, at: 0, v: .42 + Math.random() * .16 }); } });
       const f = this.f, n = P.pts.length - 1, at = (t) => { const x = Math.max(0, Math.min(n, t * n)), i = Math.min(n - 1, Math.floor(x)), u = x - i, p = P.pts[i], q = P.pts[i + 1]; return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]; };
       this.dots = this.dots.filter((q) => (q.at += dt * q.v) < 1);
-      for (const q of this.dots) { const k = q.i ? this.col.up : this.col.down, pos = (t) => at(q.i ? t : 1 - t), fade = Math.min(1, q.at * 8, (1 - q.at) * 8); f.lineWidth = 3.4; for (let e = 0; e < 7; e++) { const t = q.at - e * .011; if (t < .003) break; f.strokeStyle = `rgba(${k.join()},${fade * (1 - e / 7)})`; f.beginPath(); f.moveTo(...pos(t)); f.lineTo(...pos(Math.max(0, t - .011))); f.stroke(); } const p = pos(q.at); f.fillStyle = `rgba(${this.dark ? '255,255,255' : k.join()},${fade * .95})`; f.beginPath(); f.arc(p[0], p[1], 1.9, 0, 7); f.fill(); }
+      for (const q of this.dots) { const k = q.i ? this.col.up : this.col.down, pos = (t) => at(q.i ? t : 1 - t), fade = Math.min(1, q.at * 8, (1 - q.at) * 8); f.lineWidth = 3.4; for (let e = 0; e < 5; e++) { const t = q.at - e * .015; if (t < .003) break; f.strokeStyle = `rgba(${k.join()},${fade * (1 - e / 5)})`; f.beginPath(); f.moveTo(...pos(t)); f.lineTo(...pos(Math.max(0, t - .011))); f.stroke(); } const p = pos(q.at); f.fillStyle = `rgba(${this.dark ? '255,255,255' : k.join()},${fade * .95})`; f.beginPath(); f.arc(p[0], p[1], 1.9, 0, 7); f.fill(); }
     }
 
     // ---------- texts ----------
@@ -138,16 +138,19 @@
     }
 
     // ---------- only as many pictures as needed ----------
+    /** traffic worth showing, while the window is being used. In view but not in use, the map stands still */
+    flows() { return this.state === 'on' && !this.o.still() && document.hasFocus() && (this.flow[0] > 6000 || this.flow[1] > 6000 || this.dots.length > 0); }
     run() {
       if (!this.w || !this.seen || document.hidden || this.raf) return; let last = performance.now();
+      // the timer comes first: asking for a frame each time would make 165 of them a second on a fast screen
+      const next = (ms) => { this.raf = setTimeout(() => { this.raf = requestAnimationFrame(step); }, ms); };
       const step = (now) => {
-        this.raf = 0; if (!this.seen || document.hidden) return; const front = document.hasFocus(), hurry = this.trip || this.lit !== (this.state === 'on' ? 1 : this.state === 'busy' ? .5 : 0) || this.wave >= 0, gap = hurry ? 15 : front ? 38 : 90;
-        if (now - last < gap) { this.raf = requestAnimationFrame(step); return; } const dt = Math.min(.12, (now - last) / 1000); last = now;
+        this.raf = 0; if (!this.seen || document.hidden) return; const dt = Math.min(.12, Math.max(0, now - last) / 1000); last = now;
         if (this.trip) { const T = this.trip, t = Math.min(1, (now - T.at) / T.ms), e = ease(t); this.view = { x: lerp(T.a.x, T.b.x, e), y: lerp(T.a.y, T.b.y, e), s: Math.exp(lerp(Math.log(T.a.s), Math.log(T.b.s), e)) }; if (t === 1) { this.trip = null; this.labels(); } this.stale = true; }
         if (this.stale) this.paint(); this.draw(dt);
-        const more = this.trip || this.stale || this.wave >= 0 || this.lit !== (this.state === 'on' ? 1 : this.state === 'busy' ? .5 : 0) || (!this.o.still() && this.state === 'on' && (this.dots.length || this.flow[0] > 300 || this.flow[1] > 300)); if (more) this.raf = requestAnimationFrame(step);
+        if (this.trip || this.stale || this.wave >= 0 || this.lit !== (this.state === 'on' ? 1 : this.state === 'busy' ? .5 : 0)) next(14); else if (this.flows()) next(46);
       };
-      this.raf = requestAnimationFrame((n) => { last = n - 100; step(n); });
+      this.raf = requestAnimationFrame((n) => { last = n - 40; step(n); });
     }
   }
   root.V2Map = { WorldMap, knows: (cc) => !!AT[cc] };

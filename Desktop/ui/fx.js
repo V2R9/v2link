@@ -1,5 +1,6 @@
 // Movement and drawing: sliding markers, counting numbers, live charts, the speed dial, the command palette.
-// Everything rests when the window is hidden, when animations are off, or while a game runs.
+// Everything rests when the window is hidden, when animations are off, or while a game runs. Nothing here moves all the time:
+// a chart is drawn once for every new value, and only the map shows traffic in motion, while the window is being used.
 'use strict';
 const FX = {
   game: false,
@@ -30,6 +31,11 @@ function markNav() {
 }
 new ResizeObserver(markNav).observe(document.getElementById('sideNav'));
 
+// ---------- a window that comes back ----------
+// Windows then hands the focus to the first button of the page, with a ring around it. Only somebody who moves with the Tab key wants to see that.
+let usesTab = false; addEventListener('keydown', (e) => { if (e.key === 'Tab') usesTab = true; }, true); addEventListener('pointerdown', () => { usesTab = false; }, true);
+addEventListener('focus', () => { for (const ms of [0, 60, 250]) setTimeout(() => { const a = document.activeElement; if (!usesTab && a && a !== document.body && !a.matches('input, textarea, select, [contenteditable]') && a.matches(':focus-visible')) a.blur(); }, ms); });
+
 // ---------- numbers that count to their new value ----------
 const tweens = new Map();
 function countTo(el, value, format) {
@@ -45,28 +51,24 @@ function countTo(el, value, format) {
 // One scale for every line, 2 px lines, a light wash under the first one, hairline grid, and the values under the pointer.
 class LiveChart {
   constructor(canvas, o) {
-    this.c = canvas; this.g = canvas.getContext('2d'); this.o = { size: 90, floor: 1, every: 1000, format: String, ...o }; this.data = []; this.max = this.o.floor; this.at = 0;
+    this.c = canvas; this.g = canvas.getContext('2d'); this.o = { size: 90, floor: 1, every: 1000, format: String, ...o }; this.data = []; this.max = this.o.floor;
     this.tip = document.createElement('div'); this.tip.className = 'chart-tip hidden'; canvas.parentElement.appendChild(this.tip);
     canvas.parentElement.addEventListener('pointermove', (e) => { this.px = e.clientX - canvas.getBoundingClientRect().left; this.draw(); });
     canvas.parentElement.addEventListener('pointerleave', () => { this.px = null; this.tip.classList.add('hidden'); this.draw(); });
     new ResizeObserver(() => this.draw()).observe(canvas);
-    new IntersectionObserver((e) => { this.shown = e[e.length - 1].isIntersecting; if (this.shown) this.draw(); }).observe(canvas);
+    document.addEventListener('visibilitychange', () => this.draw());
   }
   clear() { this.data = []; this.max = this.o.floor; this.draw(); }
-  push(row) { this.data.push(row); if (this.data.length > this.o.size + 2) this.data.shift(); this.at = performance.now(); this.go(); }
-  go() {
-    if (this.t) return;
-    const f = () => { const moving = performance.now() - this.at < this.o.every * 1.1 && !document.hidden && !FX.still() && this.c.isConnected && this.shown !== false; this.draw(); this.t = moving ? setTimeout(f, document.hasFocus() ? 83 : 250) : 0; };
-    f();
-  }
+  /** times: for how many steps the value stands (looked at less often while nobody can see the chart) */
+  push(row, times = 1) { for (let i = 0; i < Math.min(times, this.o.size); i++) { this.data.push(row); if (this.data.length > this.o.size + 2) this.data.shift(); } this.draw(); }
   draw() {
-    const c = this.c, w = c.offsetWidth, h = c.offsetHeight; if (!w || !h) return;
+    if (document.hidden) return; const c = this.c, w = c.offsetWidth, h = c.offsetHeight; if (!w || !h) return;
     const d = Math.min(2, devicePixelRatio || 1), g = this.g, { size, format } = this.o, rows = this.data;
     if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
     g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
     const lines = this.o.lines, top = Math.max(this.o.floor, ...rows.map((r) => Math.max(...r.map((v) => v || 0)))) * 1.12;
-    this.max += (top - this.max) * (FX.still() ? 1 : .09); if (this.max < top * .6) this.max = top * .6;
-    const base = h - 1, y = (v) => base - (v / this.max) * (h - 18), slide = FX.still() ? 1 : Math.min(1, (performance.now() - this.at) / this.o.every), dx = w / (size - 1), x = (i) => w - (rows.length - 1 - i) * dx + (1 - slide) * dx;
+    this.max += (top - this.max) * (FX.still() ? 1 : .5); if (this.max < top * .8) this.max = top * .8;
+    const base = h - 1, y = (v) => base - (v / this.max) * (h - 18), dx = w / (size - 1), x = (i) => w - (rows.length - 1 - i) * dx;
     g.strokeStyle = FX.color('--sep'); g.lineWidth = 1; g.beginPath(); for (let i = 0; i < 4; i++) { const v = Math.round(18 + (h - 19) / 3 * i) - .5; g.moveTo(0, v); g.lineTo(w, v); } g.stroke();
     g.fillStyle = FX.color('--label-2'); g.font = `11px ${FX.color('--font')}`; g.textBaseline = 'alphabetic'; g.fillText(format(this.max / 1.12), 0, 11);
     if (rows.length > 1) lines.forEach((l, k) => {

@@ -15,8 +15,8 @@ async function guardLoad() {
 }
 function guardBadge() {
   const n = (rt.guard.waiting || []).filter((w) => !w.muted).length, b = $('navFw');
-  b.className = n ? 'hot' : guardOn() || state.firewall.killSwitch ? 'live' : '';
-  b.textContent = n ? n : guardOn() || state.firewall.killSwitch ? 'on' : '';
+  const c = n ? 'hot' : guardOn() || state.firewall.killSwitch ? 'live' : ''; if (b.className !== c) b.className = c;
+  txt(b, n ? n : guardOn() || state.firewall.killSwitch ? 'on' : '');
 }
 async function guardSet(patch) {
   try { rt.guard = await api('guardSet', patch); } catch (e) { toast(e.message, 'err'); }

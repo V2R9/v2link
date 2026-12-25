@@ -7,6 +7,10 @@ const $ = (id) => document.getElementById(id);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** writes a text only when it is a new one: the same text again would still make the page arrange itself anew */
+const txt = (el, s) => { s = String(s); if (el.textContent !== s) el.textContent = s; };
+/** 2: the window is being used · 1: it is only in view · 0: nobody can see it (closed to the tray, minimized, PC locked) */
+const view = () => (document.hidden ? 0 : document.hasFocus() ? 2 : 1);
 
 // =====================================================================
 // Bridge to the Windows host
@@ -284,7 +288,8 @@ const running = (p) => (rt.standIn && p && !p.auto && !p.none ? rt.standIn : p);
 const dnsKey = () => JSON.stringify(['dnsRemote', 'dnsDirect', 'dnsViaVpn', 'dnsEncrypted', 'dnsIpv6', 'dnsHosts', 'dnsCustom'].map((k) => S()[k]));
 const coreOptions = () => ({ dnsVpn: rt.dnsVpn, hostIps: rt.hostIps || {}, pins: rt.pins || {}, lanSocks: rt.lanRunning ? lanPorts().socks : 0, udpPool: rt.udpPool, links: typeof linkArgs === 'function' ? linkArgs() : null, loop: rt.info.loop });
 /** one after the other: two at the same moment would number their servers alike */
-function applyLive(p, force) { const run = () => applyNow(p, force); return (rt.live = (rt.live || Promise.resolve()).then(run, run)); }
+let liveQueue = Promise.resolve();
+function applyLive(p, force) { const run = () => applyNow(p, force); return (liveQueue = liveQueue.then(run, run)); }
 async function applyNow(p, force) {
   const no = (why) => { rt.why = why; return false; };
   if (!rt.runCfg || rt.runDns !== dnsKey()) return no(rt.runCfg ? 'the DNS settings changed' : 'it is still starting');
@@ -397,16 +402,26 @@ function reconnectSoon() {
     const p = activeProfile();
     if (!p) return;
     try { if (await applyLive(p)) return; } catch (e) { rt.why = e.message; console.warn('live change', e.message); } // the core didn't take it: start it again
-    if (!rt.connected || rt.busy) return; api('note', { msg: `The engine has to start again (${String(rt.why || '').slice(0, 160)})` }).catch(() => {});
-    rt.busy = true; render();
-    try {
-      const r = await startCore(p);
-      rt.connected = true; rt.since = r.since; rt.pid = r.pid; rt.mode = r.mode;
-      resolveServerIps(p);
-      hideAlert();
-    } catch (e) { rt.connected = false; showAlert(e.message); }
-    rt.busy = false; render(); updateTray();
+    await startAgain(p, String(rt.why || ''));
   }, 500);
+}
+/** a new engine in place of the running one. This ends every open connection, so it is the last resort, and the reason goes into the log */
+async function startAgain(p, why) {
+  if (!rt.connected || rt.busy) return false; api('note', { msg: `The engine has to start again (${why.slice(0, 160)})` }).catch(() => {});
+  rt.busy = true; render();
+  try {
+    const r = await startCore(p);
+    rt.connected = true; rt.since = r.since; rt.pid = r.pid; rt.mode = r.mode;
+    resolveServerIps(p);
+    hideAlert();
+  } catch (e) { rt.connected = false; showAlert(e.message); }
+  rt.busy = false; render(); updateTray(); return rt.connected;
+}
+/** Whole PC mode without its virtual network card: programs are online past the VPN, or not at all. A few tries, then it is said plainly. */
+async function cardLost() {
+  const p = activeProfile(), now = Date.now(), tries = (rt.cardTries = (rt.cardTries || []).filter((t) => now - t < 300000)); if (!rt.connected || !p) return; if (rt.busy) { setTimeout(cardLost, 3000); return; }
+  if (tries.length < 4) { tries.push(now); await startAgain(p, 'the virtual network card was gone'); return; }
+  await disconnect(true); showAlert('Whole PC mode loses its virtual network card again and again. Restart the PC, or use System Proxy for now.'); api('notify', { title: 'V2Link disconnected', text: 'Whole PC mode does not work right now. Open V2Link for details.', error: true }).catch(() => {});
 }
 
 // Resolve every server name now, so Xray never has to ask Windows while connected (and can't loop into TUN).
@@ -581,13 +596,9 @@ function renderMap() {
 }
 
 function renderSide() {
-  const el = $('sideStatus');
-  el.className = 'side-status' + (rt.busy ? ' busy' : rt.connected ? ' on' : '');
-  $('sideState').textContent = connLabel();
-  const p = activeProfile();
-  $('sideSub').textContent = rt.connected ? `↓ ${speed(rt.down)}  ↑ ${speed(rt.up)}` : (p ? p.name : 'No server');
-  $('navServers').textContent = state.profiles.length || '';
-  $('navRules').textContent = (S().rules || []).length || '';
+  const el = $('sideStatus'), p = activeProfile(), c = 'side-status' + (rt.busy ? ' busy' : rt.connected ? ' on' : ''); if (el.className !== c) el.className = c;
+  txt($('sideState'), connLabel()); txt($('sideSub'), rt.connected ? `↓ ${speed(rt.down)}  ↑ ${speed(rt.up)}` : (p ? p.name : 'No server'));
+  txt($('navServers'), state.profiles.length || ''); txt($('navRules'), (S().rules || []).length || '');
   if (typeof guardBadge === 'function') guardBadge();
 }
 
@@ -658,8 +669,8 @@ async function pollStats() {
     vpnUp: sum(st.outbound, isVpnTag, 'uplink'), vpnDown: sum(st.outbound, isVpnTag, 'downlink'),
     directUp: sum(st.outbound, (k) => k === 'direct', 'uplink'), directDown: sum(st.outbound, (k) => k === 'direct', 'downlink'),
   };
-  if (rt.lastStats && cur.up >= rt.lastStats.up) {
-    const dt = (now - rt.lastStatsAt) / 1000;
+  let secs = 1; if (rt.lastStats && cur.up >= rt.lastStats.up) {
+    const dt = (now - rt.lastStatsAt) / 1000; secs = Math.max(1, Math.round(dt));
     rt.up = Math.max(0, (cur.up - rt.lastStats.up) / dt);
     rt.down = Math.max(0, (cur.down - rt.lastStats.down) / dt);
   }
@@ -670,18 +681,16 @@ async function pollStats() {
     const now2 = best ? { name: rt.autoNames[+best.outbound_tag.slice(5)] || best.outbound_tag, delay: best.delay } : null;
     if (JSON.stringify(now2) !== JSON.stringify(rt.autoNow)) { rt.autoNow = now2; renderHome(); }
   }
-  chart.push([rt.down, rt.up]);
+  chart.push([rt.down, rt.up], secs);
   if (worldMap) worldMap.set({ flow: [rt.down, rt.up] });
-  countTo($('tDown'), rt.down, speed); countTo($('tUp'), rt.up, speed);
-  $('tDownT').textContent = bytes(cur.down) + ' in total'; $('tUpT').textContent = bytes(cur.up) + ' in total';
+  if (!document.hidden && rt.page === 'home') {
+  txt($('tDown'), speed(rt.down)); txt($('tUp'), speed(rt.up)); txt($('tDownT'), bytes(cur.down) + ' in total'); txt($('tUpT'), bytes(cur.up) + ' in total');
   const viaVpn = cur.vpnUp + cur.vpnDown, viaDirect = cur.directUp + cur.directDown;
-  $('tSplit').innerHTML = `<span>VPN <b>${bytes(viaVpn)}</b></span><span class="mix"><i style="width:${viaVpn + viaDirect ? Math.round(viaVpn / (viaVpn + viaDirect) * 100) : 0}%"></i></span><span>Direct <b>${bytes(viaDirect)}</b></span>`;
-  if (rt.onStats) rt.onStats(st);
-  // live speeds in the tray tooltip (every ~2 s)
-  if (!rt.tipAt || now - rt.tipAt > 1900) {
-    rt.tipAt = now;
-    api('trayTip', { text: `↓ ${speed(rt.down)}   ↑ ${speed(rt.up)}\nThis session ${bytes(cur.up + cur.down)}` }).catch(() => {});
+  morph($('tSplit'), `<span>VPN <b>${bytes(viaVpn)}</b></span><span class="mix"><i style="width:${viaVpn + viaDirect ? Math.round(viaVpn / (viaVpn + viaDirect) * 100) : 0}%"></i></span><span>Direct <b>${bytes(viaDirect)}</b></span>`);
   }
+  if (rt.onStats) rt.onStats(st);
+  // live speeds for the tray: only a text that is kept until the mouse comes near the icon
+  const tip = `↓ ${speed(rt.down)}   ↑ ${speed(rt.up)}\nThis session ${bytes(cur.up + cur.down)}`; if (tip !== rt.tip) { rt.tip = tip; api('trayTip', { text: tip }).catch(() => {}); }
 }
 const chart = new LiveChart($('chart'), { size: 90, floor: 32 * 1024, format: speed, lines: [{ name: 'download', color: '--down' }, { name: 'upload', color: '--up' }] });
 
@@ -1775,7 +1784,7 @@ function updateTray() {
 }
 
 // other scripts add their events here, and what they need once the app is loaded
-const hostEvents = {}, ready = [() => { setTimeout(findHome, 5000); setInterval(findHome, 600000); }];
+const hostEvents = { 'card-lost': () => cardLost() }, ready = [() => { setTimeout(findHome, 5000); setInterval(findHome, 600000); }];
 function onHostEvent(evt, data) {
   if (hostEvents[evt]) { hostEvents[evt](data); return; }
   if (evt === 'tray') {
@@ -1837,9 +1846,12 @@ async function init() {
   setInterval(() => { if (due()) updateSubs(); }, 30 * 60e3);
 
   // live loops
-  setInterval(() => { pollStats(); if (rt.connected) { $('sTime').textContent = duration(Date.now() - rt.since); } renderSide(); }, 1000);
-  let homeN = 0; const watch = () => { setTimeout(watch, Math.max(1, S().monitorEvery) * 1000); if (document.hidden) return; if (rt.page === 'network' || $('pickSheet').classList.contains('open') || (rt.page === 'home' && ++homeN % 3 === 0)) refreshConns(); }; watch();
-  setInterval(pollAccess, 2000);
+  let beat = 0; setInterval(() => {
+    const v = view(); beat++; if (v === 2 || beat % (v ? 2 : 3) === 0) pollStats(); if (beat % (v === 2 ? 2 : v ? 4 : 10) === 0) pollAccess();
+    if (v) { if (rt.connected) txt($('sTime'), duration(Date.now() - rt.since)); renderSide(); }
+  }, 1000);
+  let homeN = 0; const watch = () => { setTimeout(watch, Math.max(1, S().monitorEvery) * (view() === 1 ? 2000 : 1000)); if (document.hidden) return; if (rt.page === 'network' || $('pickSheet').classList.contains('open') || (rt.page === 'home' && ++homeN % 3 === 0)) refreshConns(); }; watch();
+  document.addEventListener('visibilitychange', () => { if (document.hidden) return; pollStats(); pollAccess(); renderSide(); if (rt.page === 'home' || rt.page === 'network') refreshConns(); if (rt.page === 'boost') { liveLoad(); renderBoostPage(); } });
   setInterval(() => { if ($('logFollow').checked && rt.page === 'logs' && rt.logView !== 'config') refreshLog(); }, 2000);
 }
 rt.page = 'home';

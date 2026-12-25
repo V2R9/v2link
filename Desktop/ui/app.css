@@ -89,8 +89,9 @@ input, textarea, .selectable, .log-view, .table td.mono { user-select: text; -we
 
 /* ---------- pages ---------- */
 .main { position: relative; flex: 1; min-width: 0; }
-.page { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); visibility: hidden; opacity: 0; pointer-events: none; transition: opacity .14s, visibility 0s .14s; }
-.page.active { visibility: visible; opacity: 1; pointer-events: auto; z-index: 1; transition: opacity .18s; }
+/* only the open page exists for the browser: thirteen of them laid out at once made every changed number expensive */
+.page { position: absolute; inset: 0; display: none; flex-direction: column; background: var(--bg); contain: layout paint style; }
+.page.active { display: flex; animation: appear .18s; }
 .page.active > .nav, .page.active > .scroll > * { animation: rise .46s var(--ease) both; animation-delay: calc(var(--n, 0) * 32ms); }
 .scroll > :nth-child(1) { --n: 1; } .scroll > :nth-child(2) { --n: 2; } .scroll > :nth-child(3) { --n: 3; } .scroll > :nth-child(4) { --n: 4; } .scroll > :nth-child(5) { --n: 5; } .scroll > :nth-child(n+6) { --n: 6; }
 .nav { display: flex; align-items: center; gap: 16px; padding: 22px var(--pad) 14px; flex: none; }
@@ -205,7 +206,7 @@ input[type=number]::-webkit-inner-spin-button { display: none; }
 .note-card { margin-top: 10px; padding: 12px 14px; border-radius: 12px; font-size: 12.5px; line-height: 1.5; color: var(--label-2); background: var(--card-2); border: 1px solid var(--line); } .note-card b { color: var(--label); }
 .alert { margin-bottom: 12px; padding: 12px 14px; border-radius: 13px; font-size: 12.5px; white-space: pre-wrap; max-height: 130px; overflow: auto; color: var(--red); background: color-mix(in srgb, var(--red) 9%, var(--card)); border: 1px solid color-mix(in srgb, var(--red) 30%, transparent); }
 .console { margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: var(--card-2); border: 1px solid var(--line); color: var(--label-2); font: 11px/1.55 var(--mono); white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow: auto; }
-.progress { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 12px; color: var(--label-2); } .bar { flex: 1; height: 5px; border-radius: 99px; background: var(--fill-2); overflow: hidden; } .bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 99px; transition: width .3s; }
+.progress { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 12px; color: var(--label-2); } .bar { flex: 1; height: 5px; border-radius: 99px; background: var(--fill-2); overflow: hidden; } .bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 99px; }
 .stat { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 11px 14px; min-width: 0; } .stat .k { font-size: 11.5px; color: var(--label-2); } .stat .v { font: 600 16px/1.3 var(--font-d); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 13px; } .bars i { width: 3px; border-radius: 1px; background: var(--fill-2); } .bars i:nth-child(1) { height: 5px; } .bars i:nth-child(2) { height: 8px; } .bars i:nth-child(3) { height: 11px; } .bars i:nth-child(4) { height: 13px; }
 .bars.s4 i, .bars.s3 i:nth-child(-n+3), .bars.s2 i:nth-child(-n+2), .bars.s1 i:first-child { background: var(--c, var(--green)); } .bars.s2 { --c: var(--orange); } .bars.s1 { --c: var(--red); }
