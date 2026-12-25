@@ -331,8 +331,8 @@ namespace V2Link
                     }
                     v4.Sort((a, b) => a.S.CompareTo(b.S));
                     v6.Sort((a, b) => a.S.CompareTo(b.S));
-                    _v4 = v4.ToArray(); _v6 = v6.ToArray();
-                    _loaded = true;
+                    _v4 = v4.ToArray(); _v6 = v6.ToArray(); v4 = null; v6 = null; data = null;
+                    _loaded = true; Memory.Soon();
                     Log.Write($"GeoIP loaded: {_v4.Length} IPv4 + {_v6.Length} IPv6 ranges, {Codes.Count} countries in {sw.ElapsedMilliseconds} ms");
                 }
                 catch (Exception e) { Log.Error("GeoIp.Load", e); }

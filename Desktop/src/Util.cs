@@ -62,6 +62,31 @@ namespace V2Link
         public static string XrayTest => Path.Combine(CoreDir, "xray-test.exe");
     }
 
+    /// <summary>Gives memory back to Windows. .NET keeps what it once had, for a program that rests in the tray that is a waste.</summary>
+    static class Memory
+    {
+        [System.Runtime.InteropServices.DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr process);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        /// <summary>The processes of the window's browser engine. Null while the window is in use.</summary>
+        public static Func<int[]> Window;
+        static System.Threading.Timer _soon, _watch; static int _last = Environment.TickCount - 600000;
+        static void Clean(bool rest)
+        {
+            try
+            {
+                _last = Environment.TickCount; System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce; GC.Collect(2, GCCollectionMode.Forced, true, true);
+                if (!rest) return; using (var p = System.Diagnostics.Process.GetCurrentProcess()) EmptyWorkingSet(p.Handle);
+                foreach (var id in Window?.Invoke() ?? new int[0]) { var h = OpenProcess(0x500 /*SET_QUOTA, QUERY_INFORMATION*/, false, id); if (h != IntPtr.Zero) { EmptyWorkingSet(h); CloseHandle(h); } }
+            }
+            catch (Exception e) { Log.Error("Memory", e); }
+        }
+        /// <summary>After something that needed a lot for a moment, or when the window goes to rest.</summary>
+        public static void Soon(bool rest = false, int ms = 4000) { _soon?.Dispose(); _soon = new System.Threading.Timer(_ => Clean(rest), null, ms, System.Threading.Timeout.Infinite); }
+        /// <summary>Looks once a minute. A clean-up holds the program for some hundredths of a second, so it only happens when it is worth it.</summary>
+        public static void Watch() { if (_watch == null) _watch = new System.Threading.Timer(_ => { using (var p = System.Diagnostics.Process.GetCurrentProcess()) if (p.PrivateMemorySize64 > 170L << 20 && Environment.TickCount - _last > 240000) Clean(false); }, null, 60000, 60000); }
+    }
+
     static class Json
     {
         static readonly JavaScriptSerializer S = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 256 };

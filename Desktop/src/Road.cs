@@ -298,6 +298,18 @@ namespace V2Link
                 _ = Task.Run(() => Serve(s));
             }
         }
+        static readonly ArraySegment<byte> Nothing = new ArraySegment<byte>(new byte[1], 0, 0);
+        /// <summary>
+        /// Memory for data on its way. A connection that waits has none of it: hundreds of them are open all day, and with a buffer
+        /// each, nailed down for Windows, the memory of the program broke into pieces and grew to a gigabyte. The pieces come from
+        /// big blocks that never move.
+        /// </summary>
+        static class Buffers
+        {
+            public const int Size = 32768; static readonly ConcurrentBag<ArraySegment<byte>> Free = new ConcurrentBag<ArraySegment<byte>>();
+            public static ArraySegment<byte> Rent() { if (Free.TryTake(out var b)) return b; var block = new byte[16 * Size]; for (int i = 1; i < 16; i++) Free.Add(new ArraySegment<byte>(block, i * Size, Size)); return new ArraySegment<byte>(block, 0, Size); }
+            public static void Return(ArraySegment<byte> b) => Free.Add(b);
+        }
         static async Task Read(Socket s, byte[] b, int at, int n) { while (n > 0) { int k = await s.ReceiveAsync(new ArraySegment<byte>(b, at, n), SocketFlags.None).ConfigureAwait(false); if (k <= 0) throw new SocketException(10054); at += k; n -= k; } }
         static async Task Write(Socket s, byte[] b, int at, int n) { while (n > 0) { int k = await s.SendAsync(new ArraySegment<byte>(b, at, n), SocketFlags.None).ConfigureAwait(false); at += k; n -= k; } }
 
@@ -335,16 +347,22 @@ namespace V2Link
 
         static async Task Pump(Conn c, Socket from, Socket to, Lane l, bool up)
         {
-            var b = new byte[up ? 16384 : 65536]; long window = Now, moved = 0;
+            long window = Now, moved = 0;
             try
             {
                 while (true)
                 {
-                    int n = await from.ReceiveAsync(new ArraySegment<byte>(b), SocketFlags.None).ConfigureAwait(false); if (n <= 0) break;
-                    long now = Now; if (now - window > 1000) { moved = moved >> (int)Math.Min(20, (now - window) / 1000); window = now; } moved += n; if (moved > 40000) c.LastBig = now;
-                    if (up) Interlocked.Add(ref l.Up, n); else { Interlocked.Add(ref l.Down, n); l.Heard = now; }
-                    if (!up && !c.Test) { var t = l.PaceDown.Take(n, moved < 24000); if (!t.IsCompleted) await t.ConfigureAwait(false); } // little data lately: goes first
-                    await Write(to, b, 0, n).ConfigureAwait(false);
+                    if (from.Available == 0) await from.ReceiveAsync(Nothing, SocketFlags.None).ConfigureAwait(false); // comes back when there is something, or when it is over
+                    var b = Buffers.Rent();
+                    try
+                    {
+                        int n = from.Receive(b.Array, b.Offset, up ? 16384 : Buffers.Size, SocketFlags.None); if (n <= 0) break;
+                        long now = Now; if (now - window > 1000) { moved = moved >> (int)Math.Min(20, (now - window) / 1000); window = now; } moved += n; if (moved > 40000) c.LastBig = now;
+                        if (up) Interlocked.Add(ref l.Up, n); else { Interlocked.Add(ref l.Down, n); l.Heard = now; }
+                        if (!up && !c.Test) { var t = l.PaceDown.Take(n, moved < 24000); if (!t.IsCompleted) await t.ConfigureAwait(false); } // little data lately: goes first
+                        await Write(to, b.Array, b.Offset, n).ConfigureAwait(false);
+                    }
+                    finally { Buffers.Return(b); }
                 }
                 if (c.Test && up) c.Close(); // a test that is over: what is still on its way is only in the way
                 else try { to.Shutdown(SocketShutdown.Send); } catch { }
@@ -360,12 +378,13 @@ namespace V2Link
             {
                 while (true)
                 {
-                    var b = new byte[(int)Math.Max(1400, Math.Min(16384, l.Out.Size / 4))]; int n = await from.ReceiveAsync(new ArraySegment<byte>(b), SocketFlags.None).ConfigureAwait(false); if (n <= 0) break;
+                    if (from.Available == 0) await from.ReceiveAsync(Nothing, SocketFlags.None).ConfigureAwait(false);
+                    var b = Buffers.Rent(); int n; try { n = from.Receive(b.Array, b.Offset, (int)Math.Max(1400, Math.Min(16384, l.Out.Size / 4)), SocketFlags.None); } catch { Buffers.Return(b); throw; } if (n <= 0) { Buffers.Return(b); break; }
                     long now = Now; if (now - window > 1000) { moved = moved >> (int)Math.Min(20, (now - window) / 1000); window = now; } moved += n; if (moved > 40000) c.LastBig = now;
                     var t = l.Out.Enter(n, moved < 24000); if (!t.IsCompleted) await t.ConfigureAwait(false);
-                    long at = Stopwatch.GetTimestamp(); var x = to.SendAsync(new ArraySegment<byte>(b, 0, n), SocketFlags.None);
+                    long at = Stopwatch.GetTimestamp(); Task<int> x; try { x = to.SendAsync(new ArraySegment<byte>(b.Array, b.Offset, n), SocketFlags.None); } catch { Buffers.Return(b); throw; }
                     sends.RemoveAll(z => z.IsCompleted);
-                    sends.Add(x.ContinueWith(z => { bool ok = z.Status == TaskStatus.RanToCompletion; l.Out.Leave(n, (Stopwatch.GetTimestamp() - at) * 1000.0 / Stopwatch.Frequency, ok); if (ok) Interlocked.Add(ref l.Up, n); else { _ = z.Exception; c.Close(); } }, TaskContinuationOptions.ExecuteSynchronously));
+                    sends.Add(x.ContinueWith(z => { Buffers.Return(b); bool ok = z.Status == TaskStatus.RanToCompletion; l.Out.Leave(n, (Stopwatch.GetTimestamp() - at) * 1000.0 / Stopwatch.Frequency, ok); if (ok) Interlocked.Add(ref l.Up, n); else { _ = z.Exception; c.Close(); } }, TaskContinuationOptions.ExecuteSynchronously));
                 }
                 try { to.Shutdown(SocketShutdown.Send); } catch { }
             }

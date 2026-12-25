@@ -218,7 +218,7 @@ function applyTheme(t) {
   if (S().accent && S().accent !== 'silver') r.setAttribute('data-accent', S().accent); else r.removeAttribute('data-accent');
   if (S().motion === 'off') r.setAttribute('data-motion', 'off'); else r.removeAttribute('data-motion');
   api('theme', { dark }).catch(() => {});
-  FX.themed(); if (worldMap) worldMap.colors();
+  FX.themed();
   chart.draw();
 }
 mq.addEventListener('change', () => applyTheme(S().theme));
@@ -568,32 +568,10 @@ function renderHome() {
     'bypass-country': 'Sites and addresses of this country connect directly; everything else uses the VPN.',
     selected: 'Only what your VPN list names uses the VPN. Everything else connects directly.',
   }[s.routing];
-  renderMap();
   renderBanners();
 }
 
 // The map shows where this PC is, where the VPN comes out, and the countries it talks to right now
-let worldMap = null;
-/** where this PC really is: asked without the VPN, remembered for a few days. Windows' region setting is often something else */
-const homeCountry = () => (state.home && state.home.cc) || String(rt.info.region || '').toUpperCase() || null;
-async function findHome() {
-  if (rt.busy || (state.home && Date.now() - state.home.at < 3 * 864e5)) return;
-  const r = await api('realtest', { port: rt.connected ? probePorts().direct : 0 }).catch(() => null);
-  if (r && r.loc && !(rt.connected && r.ip === rt.ip)) { state.home = { cc: r.loc, at: Date.now() }; save(); renderMap(); }
-}
-/** the country the chosen server comes out in: what the last connection showed, otherwise where its address is registered */
-function exitCountry() {
-  const p = running(activeProfile()), known = (state.exits || {})[p ? p.id : '']; if (rt.connected && rt.loc) return rt.loc; if (known) return known;
-  if (!p) return null; if (p.none) return homeCountry(); const a = String(p.address || ''); if (!V2Common.isIp(a)) return null;
-  if (!rt.geo || !(a in rt.geo)) { rt.geo = { ...(rt.geo || {}), [a]: '' }; api('geo', { ips: [a] }).then((r) => { rt.geo = { ...rt.geo, ...r }; renderMap(); }).catch(() => {}); return null; }
-  return /^[A-Z]{2}$/i.test(rt.geo[a]) ? rt.geo[a].toUpperCase() : null;
-}
-function renderMap() {
-  if (!worldMap) return;
-  const seen = new Map();
-  for (const c of rt.conns) if (c.cc && c.cc !== 'LAN' && c.route !== 'listen' && c.route !== 'tunnel' && c.route !== 'local') { const kind = c.route === 'vpn' ? 'vpn' : 'direct', x = seen.get(c.cc + kind) || { cc: c.cc, kind, n: 0 }; x.n++; seen.set(c.cc + kind, x); }
-  worldMap.set({ state: rt.busy ? 'busy' : rt.connected ? 'on' : 'off', from: homeCountry(), to: exitCountry(), ping: rt.connected ? rt.ping : null, others: [...seen.values()].sort((x, y) => y.n - x.n) });
-}
 
 function renderSide() {
   const el = $('sideStatus'), p = activeProfile(), c = 'side-status' + (rt.busy ? ' busy' : rt.connected ? ' on' : ''); if (el.className !== c) el.className = c;
@@ -682,7 +660,6 @@ async function pollStats() {
     if (JSON.stringify(now2) !== JSON.stringify(rt.autoNow)) { rt.autoNow = now2; renderHome(); }
   }
   chart.push([rt.down, rt.up], secs);
-  if (worldMap) worldMap.set({ flow: [rt.down, rt.up] });
   if (!document.hidden && rt.page === 'home') {
   txt($('tDown'), speed(rt.down)); txt($('tUp'), speed(rt.up)); txt($('tDownT'), bytes(cur.down) + ' in total'); txt($('tUpT'), bytes(cur.up) + ' in total');
   const viaVpn = cur.vpnUp + cur.vpnDown, viaDirect = cur.directUp + cur.directDown;
@@ -1784,7 +1761,7 @@ function updateTray() {
 }
 
 // other scripts add their events here, and what they need once the app is loaded
-const hostEvents = { 'card-lost': () => cardLost() }, ready = [() => { setTimeout(findHome, 5000); setInterval(findHome, 600000); }];
+const hostEvents = { 'card-lost': () => cardLost() }, ready = [];
 function onHostEvent(evt, data) {
   if (hostEvents[evt]) { hostEvents[evt](data); return; }
   if (evt === 'tray') {

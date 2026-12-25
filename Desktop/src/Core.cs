@@ -105,7 +105,7 @@ namespace V2Link
                 StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
                 WorkingDirectory = Paths.CoreDir,
             };
-            psi.EnvironmentVariables["XRAY_LOCATION_ASSET"] = Paths.CoreDir;
+            psi.EnvironmentVariables["XRAY_LOCATION_ASSET"] = Paths.CoreDir; psi.EnvironmentVariables["GOGC"] = "50";
 
             lock (_err) _err.Clear();
             var p = new Process { StartInfo = psi, EnableRaisingEvents = true };

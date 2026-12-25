@@ -1,4 +1,4 @@
-// Runs last: the command palette, the map, then the app itself.
+// Runs last: the command palette, then the app itself.
 'use strict';
 
 // ---------- command palette (Ctrl+K) ----------
@@ -46,5 +46,4 @@ $('paletteInput').addEventListener('keydown', (e) => {
 document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); $('palette').classList.contains('open') ? paletteClose() : paletteOpen(); } });
 
 // ---------- go ----------
-worldMap = new V2Map.WorldMap($('hero'), { still: () => FX.still(), name: (cc) => regionName(cc), button: $('power') });
 init().catch((e) => { console.error(e); toast(e.message, 'err'); });

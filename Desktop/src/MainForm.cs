@@ -90,7 +90,7 @@ namespace V2Link
             Task.Run(() => Links.Watch.Listen());
             Core.ForgetSites(); // left behind when the PC was switched off while connected
             Road.Changed += () => Emit("links", null);
-            Task.Run(() => { Boost.Recover(); WeakMode.Recover(); Tweaks.Reapply(); DataUse.Start(); });
+            Memory.Watch(); Task.Run(() => { Boost.Recover(); WeakMode.Recover(); Tweaks.Reapply(); DataUse.Start(); });
         }
 
         static Icon LoadIcon(string name)
@@ -148,7 +148,7 @@ namespace V2Link
         /// </summary>
         void Rest(bool coming = false)
         {
-            if (!_ready || IsDisposed) return; bool see = coming || (Visible && WindowState != FormWindowState.Minimized && !_locked); if (see == _seen) return; _seen = see;
+            if (!_ready || IsDisposed) return; bool see = coming || (Visible && WindowState != FormWindowState.Minimized && !_locked); if (see == _seen) return; _seen = see; if (see) Memory.Window = null; else { Memory.Window = () => UI(() => _seen || _env == null ? new int[0] : _env.GetProcessInfos().Select(x => x.ProcessId).ToArray()); Memory.Soon(true, 12000); }
             try
             {
                 if (_page == null) _page = typeof(WebView2).GetField("_coreWebView2Controller", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(_web) as CoreWebView2Controller;

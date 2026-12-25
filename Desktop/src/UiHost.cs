@@ -58,7 +58,7 @@ namespace V2Link
             if (data == null) { e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", ""); return; }
             var ext = Path.GetExtension(path).ToLowerInvariant();
             string type = ext == ".html" ? "text/html; charset=utf-8" : ext == ".css" ? "text/css; charset=utf-8" : ext == ".js" ? "text/javascript; charset=utf-8"
-                : ext == ".svg" ? "image/svg+xml" : ext == ".png" ? "image/png" : ext == ".json" ? "application/json" : "application/octet-stream";
+                : ext == ".webp" ? "image/webp" : ext == ".svg" ? "image/svg+xml" : ext == ".png" ? "image/png" : ext == ".json" ? "application/json" : "application/octet-stream";
             e.Response = env.CreateWebResourceResponse(data, 200, "OK", $"Content-Type: {type}\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'self' https://v2link.app; img-src 'self' data: https://v2link.app; style-src 'self' 'unsafe-inline' https://v2link.app; script-src 'self' https://v2link.app; connect-src 'none'");
         }
 
