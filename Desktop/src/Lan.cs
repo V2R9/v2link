@@ -171,8 +171,8 @@ namespace V2Link
             return null;
         }
 
-        /// <summary>Asks the router (UPnP) to forward a TCP port to this PC. Returns the router's internet address or throws.</summary>
-        public static Task<Dictionary<string, object>> Upnp(int port, bool on)
+        /// <summary>Asks the router (UPnP) to forward a port to this PC. Returns the router's internet address or throws.</summary>
+        public static Task<Dictionary<string, object>> Upnp(int port, bool on, string proto = "TCP")
         {
             var tcs = new TaskCompletionSource<Dictionary<string, object>>();
             var th = new Thread(() =>
@@ -182,12 +182,12 @@ namespace V2Link
                     dynamic nat = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.NATUPnP"));
                     dynamic maps = nat.StaticPortMappingCollection;
                     if (maps == null) throw new Exception("Your router did not answer. Turn on UPnP in the router, or forward the port by hand.");
-                    try { maps.Remove(port, "TCP"); } catch { }
+                    try { maps.Remove(port, proto); } catch { }
                     var r = new Dictionary<string, object> { ["ok"] = true };
                     if (on)
                     {
                         var local = LocalIp() ?? throw new Exception("No network connection");
-                        dynamic m = maps.Add(port, "TCP", port, local, true, "V2Link LAN");
+                        dynamic m = maps.Add(port, proto, port, local, true, "V2Link LAN");
                         try { r["external"] = (string)m.ExternalIPAddress; } catch { }
                         r["local"] = local;
                     }
@@ -213,7 +213,7 @@ namespace V2Link
             return true;
         }
 
-        static int Run(string exe, string args)
+        internal static int Run(string exe, string args)
         {
             try
             {

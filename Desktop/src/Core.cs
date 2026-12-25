@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -34,7 +35,11 @@ namespace V2Link
         public event Action<string> Crashed;
 
         public static string ConfigPath => Path.Combine(Paths.RunDir, "config.json");
+        /// <summary>The sites that were opened, for the Activity page. It exists only while connected.</summary>
         public static string AccessLog => Path.Combine(Paths.RunDir, "access.log");
+        public static void ForgetSites() { try { File.Delete(AccessLog); } catch (Exception e) { Log.Write("The list of sites could not be deleted: " + e.Message); } }
+        /// <summary>Empties a file that the core is writing to.</summary>
+        public static void Empty(string path) { try { if (File.Exists(path)) using (var f = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) f.SetLength(0); } catch (Exception e) { Log.Error("Empty " + Path.GetFileName(path), e); } }
         public static string ErrorLog => Path.Combine(Paths.LogDir, "xray.log");
 
         public string Version()
@@ -90,7 +95,8 @@ namespace V2Link
                 if (port > 0 && PortBusy(port)) throw new Exception($"Port {port} is already in use by another program. Change it in Settings.");
 
             File.WriteAllText(ConfigPath, configJson, new UTF8Encoding(false));
-            try { if (File.Exists(AccessLog) && new FileInfo(AccessLog).Length > 4_000_000) File.Delete(AccessLog); } catch { }
+            ForgetSites();
+            try { var l = new FileInfo(ErrorLog); if (l.Exists && l.Length > 4_000_000) { var end = Log.Tail(ErrorLog, 3000); File.WriteAllText(ErrorLog, end, new UTF8Encoding(false)); } } catch (Exception e) { Log.Error("xray.log", e); }
 
             var psi = new ProcessStartInfo(Paths.Xray, $"run -c \"{ConfigPath}\"")
             {
@@ -116,8 +122,8 @@ namespace V2Link
             Mode = mode; SocksPort = socksPort; HttpPort = httpPort; MetricsPort = metricsPort;
             StartedAt = DateTime.UtcNow;
 
-            // wait until the core is listening (or died)
-            var deadline = DateTime.UtcNow.AddSeconds(mode == "tun" ? 12 : 6);
+            // wait until the core is listening (or died). Reading the site lists takes a while on a busy PC
+            var deadline = DateTime.UtcNow.AddSeconds(30);
             while (DateTime.UtcNow < deadline)
             {
                 await Task.Delay(150);
@@ -148,6 +154,7 @@ namespace V2Link
             }
             catch (Exception e) { Log.Error("Core.Stop", e); }
             finally { p.Dispose(); }
+            ForgetSites();
             Mode = "";
             Log.Write("Core stopped");
         }
@@ -166,7 +173,7 @@ namespace V2Link
 
         void OnLine(string line)
         {
-            if (line == null) return;
+            if (line == null || line.Contains("find local process name")) return; // said for every connection that ended before it was looked up; it filled the disk
             lock (_err)
             {
                 _err.AppendLine(line);
@@ -212,18 +219,47 @@ namespace V2Link
             catch { return null; }
         }
 
-        public static bool PortBusy(int port)
+        /// <summary>
+        /// Gives the running core new routing rules, and the servers that only rules use, without restarting it. Connections that
+        /// are open stay open; new ones follow the new rules.
+        /// </summary>
+        public void Reroute(int apiPort, string routing, string add, List<string> remove)
         {
+            if (!Running) throw new Exception("Not connected");
+            string Tool(string cmd, string arg)
+            {
+                var psi = new ProcessStartInfo(Paths.Xray, $"api {cmd} --server=127.0.0.1:{apiPort} -timeout 30 \"{arg}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Paths.CoreDir };
+                psi.EnvironmentVariables["XRAY_LOCATION_ASSET"] = Paths.CoreDir;
+                using (var p = Process.Start(psi))
+                {
+                    var o = p.StandardOutput.ReadToEndAsync(); var e = p.StandardError.ReadToEndAsync(); if (!p.WaitForExit(45000)) { try { p.Kill(); } catch { } throw new Exception("The core did not answer"); }
+                    if (p.ExitCode != 0) throw new Exception((e.Result + o.Result).Trim()); return o.Result;
+                }
+            }
+            string File_(string name, string text) { var f = Path.Combine(Paths.RunDir, name); File.WriteAllText(f, text, new UTF8Encoding(false)); return f; }
+            var files = new List<string>();
             try
             {
-                var l = new TcpListener(System.Net.IPAddress.Loopback, port);
-                l.Start(); l.Stop();
-                // also check 0.0.0.0 bindings
-                var any = new TcpListener(System.Net.IPAddress.Any, port);
-                any.Start(); any.Stop();
-                return false;
+                // the new ways and the rules that lead there, side by side: on a busy PC each takes a second or two. Should the rules be
+                // first, connections use the first server for that moment. The old ways go later, nobody has to wait for that.
+                Task more = Task.CompletedTask; var n = DateTime.Now.Ticks;
+                if (!string.IsNullOrEmpty(add)) { var f = File_($"add{n}.json", add); files.Add(f); more = Task.Run(() => Tool("ado", f)); }
+                var r = File_($"routes{n}.json", routing); files.Add(r); Tool("adrules", r); more.GetAwaiter().GetResult();
+                if (remove.Count > 0) { int pid = Pid; Task.Delay(4000).ContinueWith(_ => { foreach (var tag in remove) try { if (Pid == pid) Tool("rmo", tag); } catch (Exception e) { Log.Write($"{tag} could not be removed: {e.Message}"); } }); }
+                Log.Write(string.IsNullOrEmpty(add) ? "Rules changed without reconnecting" : "New way out without reconnecting");
             }
-            catch { return true; }
+            finally { foreach (var f in files) try { File.Delete(f); } catch { } } // they can hold server keys
+        }
+
+        /// <summary>
+        /// Does any program listen on this port? Asking Windows' own list finds every kind of listener. (Trying to open the port
+        /// ourselves missed Xray whenever "share with other devices" was on: it then listens on the IPv6 wildcard, which Windows
+        /// lets us bind next to, so connecting always waited until the time was up.)
+        /// </summary>
+        public static bool PortBusy(int port)
+        {
+            try { return System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(e => e.Port == port); }
+            catch (System.Net.NetworkInformation.NetworkInformationException) { return false; }
         }
     }
 

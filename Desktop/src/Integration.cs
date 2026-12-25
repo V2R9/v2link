@@ -53,6 +53,7 @@ namespace V2Link
         /// <summary>Lets Chrome, Edge, Brave… start this exe for the V2Link extension (current user only).</summary>
         public static void Register(bool on)
         {
+            if (Paths.Alone) return;
             if (on)
             {
                 var manifest = new Dictionary<string, object>
@@ -184,7 +185,7 @@ namespace V2Link
                 foreach (var ib in (Json.Obj(config).List("inbounds") ?? new List<object>()).OfType<Dictionary<string, object>>())
                 {
                     int port = ib.Int("port");
-                    if (port > 0 && PortBusy(port))
+                    if (port > 0 && Core.PortBusy(port))
                         return new Dictionary<string, object> { ["ok"] = false, ["error"] = $"Port {port} is already in use by another app (maybe V2Link for Windows or v2rayN). Choose another port in the extension's Settings." };
                 }
             }
@@ -238,12 +239,6 @@ namespace V2Link
             catch { }
         }
 
-        static bool PortBusy(int port)
-        {
-            try { var l = new TcpListener(IPAddress.Loopback, port); l.Start(); l.Stop(); return false; }
-            catch { return true; }
-        }
-
         static Dictionary<string, object> TcPing(List<object> targets)
         {
             var res = new Dictionary<string, object>();
@@ -270,7 +265,7 @@ namespace V2Link
     /// <summary>Opens vless://, vmess://, ss://, … links and V2Link invites in V2Link (Windows "default app for links").</summary>
     static class LinkHandler
     {
-        public static readonly string[] Own = { "v2link", "v2lan" };
+        public static readonly string[] Own = { "v2link", "v2lan", "v2net" };
         public static readonly string[] Proxy = { "vless", "vmess", "trojan", "ss", "ssconf", "hysteria2", "hy2" };
 
         public static bool IsLink(string a) => a != null && (Own.Concat(Proxy)).Any(s => a.StartsWith(s + "://", StringComparison.OrdinalIgnoreCase));
@@ -290,6 +285,7 @@ namespace V2Link
 
         public static void Register(IEnumerable<string> schemes, bool on)
         {
+            if (Paths.Alone) return;
             foreach (var s in schemes)
             {
                 try

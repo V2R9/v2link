@@ -48,25 +48,42 @@
     <li>A subscription link from your provider. It refreshes every 12 hours and shows data used and days left.</li>
     <li>A WireGuard .conf file or a full Xray JSON config</li>
   </ul>
-  <p>Links that you open from a browser or a chat app can open directly in V2Link. Turn this on in Settings → Apps &amp; Browsers.</p>
+  <p>Links that you open from a browser or a chat app can open directly in V2Link. Turn this on in Settings → General.</p>
 
   <h2 id="connect">3. Connect</h2>
   <p>Pick a server and press the power button. Choose how V2Link connects:</p>
   <ul>
     <li>System Proxy: browsers and most apps use the VPN. No administrator rights needed.</li>
-    <li>TUN: every app uses the VPN, including games, Telegram and command-line tools. Needs administrator rights.</li>
+    <li>Whole PC: every app uses the VPN, including games, Discord, Telegram and command-line tools. Needs administrator rights.</li>
     <li>Ports Only: nothing changes in Windows; point your apps at the local SOCKS5 or HTTP port.</li>
   </ul>
-  <p>Press Ctrl + Alt + V anywhere to connect or disconnect.</p>
+  <p>Press Ctrl + Alt + V anywhere to connect or disconnect, and Ctrl + K in V2Link to find any page, setting or server.</p>
 
   <h2 id="routing">4. Routing</h2>
-  <p>Choose what happens to traffic without a rule: all through the VPN, your country directly, or only your rules. Then add rules for websites, apps, IP addresses, site lists or countries. Each rule sends traffic through the VPN, directly, blocks it, or uses a specific server.</p>
+  <p>Choose what happens to traffic without a rule: all through the VPN, your country directly, or only your rules. Then add rules for websites, apps, IP addresses, site lists or countries. Each rule sends traffic through the VPN, directly, blocks it, or uses a specific server. Changes work at once and don't disconnect you: what is open stays open, and new connections follow the new rules.</p>
   <div class="note">Domain rules include all subdomains, and the most specific rule wins. To block something even while disconnected, use the Firewall page.</div>
 
-  <h2 id="auto">5. Auto · Best Server</h2>
-  <p>Select Auto · Best Server at the top of the server list. V2Link tests your servers in the background, uses the fastest one that works, and switches automatically if it stops answering. You can limit Auto to one subscription.</p>
+  <h2 id="auto">5. Find the best server</h2>
+  <p>Open Tools → All Servers and press Test All. V2Link measures ping, calls (UDP), download and upload of all your servers at the same time, while the VPN keeps running. Together the servers share your line, so the pale numbers are only good for comparing; the best ones are measured again alone, and those numbers are exact. For the most careful test, choose 1 under At The Same Time. You can then delete the servers that didn't answer.</p>
+  <p>Select Auto · Best Server at the top of the server list. V2Link tests your servers in the background, uses the best one that works, and switches without cutting your connections. In Settings → Auto Server you decide what best means: ping, download, upload or calls. You can limit Auto to one subscription.</p>
 
-  <h2 id="dns-lists">6. DNS lists by country</h2>
+  <h2 id="boost">6. Two connections and weak internet</h2>
+  <p>Connect your phone with a USB cable and turn on USB tethering, or use Wi-Fi next to the cable, and open Internet Boost. The second connection can wait as a backup, or both can be used at once: downloads are shared between them, while games and calls stay on the steadier one.</p>
+  <ul>
+    <li>Keep the Ping Low holds uploads and downloads back just before the line is full, so a call doesn't stutter while something uploads.</li>
+    <li>What Is Slowing Me Down checks your router, each connection, DNS, the VPN server and what else uses your internet.</li>
+    <li>Weak Internet Mode pauses downloads by Windows and the apps you choose, until you turn it off.</li>
+    <li>Tune the VPN tries different connection settings with your own server and keeps the fastest.</li>
+  </ul>
+
+  <h2 id="firewall">7. Decide what may use the internet</h2>
+  <p>Open Firewall and choose Ask Me. The internet is then closed for every new program until you allow it, for once, for a while or for good. Tell Me blocks nothing and only shows you which programs go online for the first time. The Kill Switch closes the internet whenever the VPN is not connected.</p>
+
+  <h2 id="performance">8. Performance</h2>
+  <p>Here you can pause or stop Windows Update, turn off background recording, tips and tracking, choose the power plan, and repair the network. V2Link remembers what was there before; Undo Everything puts it back.</p>
+  <div class="note">Windows without updates gets no security fixes. Pause is the better choice for a while; turn updates on again from time to time.</div>
+
+  <h2 id="dns-lists">9. DNS lists by country</h2>
   <p>V2Link comes with public DNS servers that work everywhere: Cloudflare, Google, Quad9, AdGuard, OpenDNS and more. DNS servers that are only useful in one country are separate lists. To add one, download it, then open DNS in V2Link and choose Import.</p>
   <ul>
     <li><a href="packs/dns-ir.json" download>Iran</a> — anti-sanction DNS servers (Shecan, Electro, 403.online, Begzar, Radar Game, Shatel)</li>
@@ -75,7 +92,7 @@
   </ul>
   <div class="note">A list is a small JSON file: <code>{"servers": [{"name": "…", "group": "xx", "v4": ["1.2.3.4"], "doh": "https://…"}]}</code>. Lists for other countries are welcome on GitHub.</div>
 
-  <h2 id="chrome">7. V2Link for Chrome</h2>
+  <h2 id="chrome">10. V2Link for Chrome</h2>
   <ol>
     <li>Install V2Link from the Chrome Web Store. It works in Chrome, Edge and Brave.</li>
     <li>Open V2Link for Windows once: it lets the extension use it as its engine. Or choose External App in the extension's Settings and enter the SOCKS port of v2rayN, Nekoray or Hiddify.</li>
@@ -83,16 +100,17 @@
   </ol>
   <p>The extension only routes the browser. Add site rules from its popup while you browse.</p>
 
-  <h2 id="lan">8. Private LAN with friends</h2>
-  <p>V2Link LAN creates a private network between you and your friends, like Radmin VPN. Every computer gets an address such as 10.77.5.2, so LAN games, shared folders and Remote Desktop work as if you were in the same room.</p>
+  <h2 id="lan">11. LAN Party</h2>
+  <p>LAN Party is a private network between you and your friends, like Radmin VPN. Every computer gets an address such as 10.66.23.7, so LAN games, shared folders and Remote Desktop work as if you were in the same room. There is no account and nobody has to run a server.</p>
   <ol>
-    <li>One person hosts. Their computer needs an internet address others can reach: a public IP with the port forwarded. Open Port does this if the router supports UPnP.</li>
-    <li>The host presses Invite a Friend and sends the invite.</li>
-    <li>Friends paste it in Join with Invite. Run V2Link as administrator to add the LAN adapter, so every app can reach the network.</li>
+    <li>Open LAN Party, press New Network and give it a name.</li>
+    <li>Press Invite and send the link to your friends. Whoever has the link can join, so send it only to people you trust.</li>
+    <li>Everybody runs V2Link as administrator once, so Windows gets the network adapter that games look for.</li>
+    <li>Start the game, open a LAN game there, and the others find it.</li>
   </ol>
-  <p>The host can also share their internet, so friends can use it as their VPN server.</p>
+  <p>V2Link connects you straight to each other when that is possible, and through a friend who can reach both of you when it isn't. Everything is encrypted. If your network blocks the usual ways, one of you can host on their own port instead, for example 443.</p>
 
-  <h2 id="trouble">9. Troubleshooting</h2>
+  <h2 id="trouble">12. Troubleshooting</h2>
   <h3>A site does not open</h3>
   <p>Open Tools → Site Test. It checks the site with and without the VPN, finds filtered DNS answers, and tells you what to change.</p>
   <h3>Connection test failed</h3>

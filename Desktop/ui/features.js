@@ -287,7 +287,7 @@ function routeFor(host) {
   const note = lists.length ? ` Your site lists (${lists.slice(0, 3).join(', ')}) are checked by Xray and may change this.` : '';
   if (s.routing === 'bypass-country' && /^[a-z]{2}$/.test(s.country || '')) {
     if (V2Common.countryTlds(s.country).some((t) => host.endsWith('.' + t))) return { action: 'direct', why: `.${s.country} sites connect directly` };
-    return { action: 'proxy', why: `Uses the VPN — unless the site's address is in ${regionName(s.country)}, then it connects directly.` + note };
+    return { action: 'proxy', why: `Uses the VPN, unless the site's address is in ${regionName(s.country)}. Then it connects directly.` + note };
   }
   if (s.routing === 'selected') return { action: 'direct', why: 'Only sites in your VPN list use the VPN.' + note };
   return { action: 'proxy', why: 'Everything uses the VPN unless a rule says otherwise.' + note };
@@ -340,7 +340,7 @@ async function siteTest() {
   else if (dOk && vOk) verdict = route.action === 'proxy' ? 'Works without the VPN too. Add it to Direct to save VPN traffic and get your full local speed.' : 'Works both ways.';
   else if (dOk && !vOk && rt.connected) verdict = 'Works directly but not through your server. Add it to Direct.';
   else if (dOk) verdict = 'Works without the VPN.';
-  else if (!dOk && vOk) verdict = (fake || /reset|filtered|intercepted/i.test(direct.error || '') ? 'Filtered on your network' : 'Not reachable without the VPN') + ' — it needs the VPN.' + (route.action !== 'proxy' ? ' V2Link currently does NOT send it through the VPN: choose “Always Use the VPN”.' : '');
+  else if (!dOk && vOk) verdict = (fake || /reset|filtered|intercepted/i.test(direct.error || '') ? 'Filtered on your network' : 'Not reachable without the VPN') + '. It needs the VPN.' + (route.action !== 'proxy' ? ' V2Link currently does NOT send it through the VPN: choose “Always Use the VPN”.' : '');
   else if (!rt.connected) verdict = fake || /reset|filtered/i.test(direct.error || '') ? 'Filtered on your network. Connect and it will go through the VPN.' : 'Not reachable without the VPN. Connect to test through the VPN.';
   else verdict = 'Not reachable either way. The site may be down, or your server can’t reach it.';
   $('siteVerdict').textContent = verdict;
@@ -425,7 +425,7 @@ function renderLan(fetch) {
   if (document.activeElement !== $('lanHostPort')) $('lanHostPort').value = H.port || '';
   if (document.activeElement !== $('lanHostAddr')) $('lanHostAddr').value = H.addr || '';
   $('lanShareNet').checked = !!H.shareInternet; $('lanShareLan').checked = !!H.shareLan;
-  $('lanAddrSub').textContent = H.addr ? 'Set by you (a domain or IP)' : rt.lanPublic ? `Found: ${rt.lanPublic}${rt.connected && S().mode === 'tun' ? ' — TUN is on, this may be the VPN\'s address' : ''}` : 'Your internet address, found automatically';
+  $('lanAddrSub').textContent = H.addr ? 'Set by you (a domain or IP)' : rt.lanPublic ? `Found: ${rt.lanPublic}${rt.connected && S().mode === 'tun' ? ' . Whole PC mode is on, so this may be the VPN\'s address' : ''}` : 'Your internet address, found automatically';
   $('lanUpnpSub').textContent = rt.lanUpnp || 'Asks your router to forward the port (UPnP)';
   $('lanMembersHead').classList.toggle('hidden', !H.enabled);
   $('lanMembers').classList.toggle('hidden', !H.enabled);
@@ -435,14 +435,14 @@ function renderLan(fetch) {
     return `<div class="row lan-row" data-mid="${esc(m.id)}"><span class="sdot ${on ? 'on' : ''}"></span>
       <span class="row-main"><span class="row-title">${esc(m.name || 'Friend')}</span><span class="row-sub">${mono(V2Lan.ipOf(H.net, m.n))} · ${on ? 'Online' : 'Offline'}${rt.lanBytes && rt.lanBytes['n' + m.n] ? ' · ' + bytes(rt.lanBytes['n' + m.n]) : ''}</span></span>
       <button class="mini" data-more title="More">${ICON.more}</button></div>`;
-  }).join('') : '<div class="row plain"><span class="row-sub">No friends yet — invite someone.</span></div>');
+  }).join('') : '<div class="row plain"><span class="row-sub">No friends yet. Invite someone.</span></div>');
   $$('.lan-row', $('lanMembers')).forEach((row) => {
     const open = (e) => { e.preventDefault(); e.stopPropagation(); memberMenu(row.dataset.mid, e.clientX, e.clientY); };
     row.addEventListener('contextmenu', open); row.querySelector('[data-more]').onclick = open;
   });
 
   // this PC
-  $('lanTunSub').textContent = rt.lanTun ? 'On — every app can reach 10.77.x.x addresses' : rt.info.admin ? 'Starts with the LAN' : 'Needs administrator rights';
+  $('lanTunSub').textContent = rt.lanTun ? 'On. Every app can reach 10.77.x.x addresses' : rt.info.admin ? 'Starts with the LAN' : 'Needs administrator rights';
   $('lanElevate').classList.toggle('hidden', !!rt.info.admin);
   $('lanPortsSub').textContent = `SOCKS5 127.0.0.1:${P.socks} · HTTP 127.0.0.1:${P.http}`;
   if (fetch) { lanPoll(true); if (H.enabled && !rt.lanPublic) findPublicIp(); }
@@ -501,7 +501,7 @@ $('lanHostAddr').addEventListener('change', (e) => { state.lan.host.addr = e.tar
 $('lanHostPort').addEventListener('change', (e) => {
   const v = parseInt(e.target.value, 10);
   if (!(v >= 1 && v <= 65535)) { toast('Invalid port', 'err'); renderLan(); return; }
-  if (state.lan.host.members.length) toast('The port changed — send your friends new invites', 'err');
+  if (state.lan.host.members.length) toast('The port changed. Send your friends new invites', 'err');
   state.lan.host.port = v; save(); lanApply(); renderLan();
 });
 $('lanShareNet').addEventListener('change', (e) => { state.lan.host.shareInternet = e.target.checked; save(); lanApply(); });
@@ -532,7 +532,7 @@ function showInvite(m) {
   const host = { ...H, metricsPort: lanPorts().metrics };
   $('invTitle').textContent = `Invite ${m.name || 'Friend'}`;
   $('invText').value = V2Lan.makeInvite(host, m, addr);
-  $('invHint').textContent = `Send this to ${m.name || 'your friend'} only — it is their personal key. In V2Link: LAN → Join with Invite. Their address will be ${V2Lan.ipOf(H.net, m.n)}; yours is ${V2Lan.ipOf(H.net, 1)}.`;
+  $('invHint').textContent = `Send this to ${m.name || 'your friend'} only, it is their personal key. In V2Link: LAN Party, Host on your own port, Join with an invite. Their address will be ${V2Lan.ipOf(H.net, m.n)}; yours is ${V2Lan.ipOf(H.net, 1)}.`;
   $('invVpnGroup').classList.toggle('hidden', !H.shareInternet);
   $('invCopy').onclick = async () => { await api('copy', { text: $('invText').value }); toast('Invite copied', 'ok'); };
   $('invVpn').onclick = async () => { await api('copy', { text: V2Lan.vpnLink(H, m, addr) }); toast('VPN link copied', 'ok'); };
@@ -575,7 +575,7 @@ function joinInvite(text) {
   const j = { id: uid(), ...inv, enabled: true, exposeMe: true };
   L.joined.push(j); L.on = true;
   save(); lanApply(); renderLan();
-  toast(`Joined ${inv.name} — your address is ${V2Lan.ipOf(inv.net, inv.me)}`, 'ok');
+  toast(`Joined ${inv.name}. Your address is ${V2Lan.ipOf(inv.net, inv.me)}`, 'ok');
   setTimeout(() => lanPoll(true), 4000);
   return true;
 }
@@ -627,6 +627,11 @@ $('edQr').onclick = () => { const p = state.profiles.find((x) => x.id === rt.edi
 function openLink(text) {
   text = String(text || '').trim();
   if (!text) return;
+  if (/^v2net:\/\//i.test(text)) {
+    go('lan');
+    confirmBox('Join this network?', 'Everyone in it can reach the games and servers on this PC. Only join networks of people you trust.', { ok: 'Join' }).then((ok) => ok && meshInviteOpen(text));
+    return;
+  }
   if (/^v2lan:\/\//i.test(text)) {
     let inv; try { inv = V2Lan.parseInvite(text); } catch (e) { toast(e.message, 'err'); return; }
     go('lan');
@@ -653,8 +658,8 @@ async function applyIntegrations() {
 function renderIntegrations() {
   $('browserHost').checked = S().browserHost !== false;
   $('browserHostSub').textContent = S().browserHost !== false
-    ? (rt.info.browserHost ? 'On — the V2Link extension in Chrome, Edge or Brave uses this app' : 'Could not register with the browsers')
-    : 'The V2Link browser extension uses this app — no separate helper needed';
+    ? (rt.info.browserHost ? 'On. The V2Link extension in Chrome, Edge or Brave uses this app' : 'Could not register with the browsers')
+    : 'The V2Link browser extension uses this app, no separate helper needed';
   $('linkHandler').checked = !!rt.info.linkHandler;
 }
 $('hotkey').addEventListener('change', () => api('hotkey', { on: $('hotkey').checked }).catch(() => {}));

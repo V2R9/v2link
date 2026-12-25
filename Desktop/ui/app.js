@@ -82,8 +82,10 @@ function autoProfile() {
   const pool = autoPool();
   return { id: 'auto', name: 'Auto · Best Server', protocol: 'auto', auto: true, pool, address: '', port: '', outbound: null };
 }
-const poolOf = (p) => (p ? (p.auto ? p.pool : [p]) : []);
-const activeProfile = () => (state.activeId === 'auto' ? (state.profiles.length ? autoProfile() : null) : state.profiles.find((p) => p.id === state.activeId) || null);
+const poolOf = (p) => (p ? (p.auto ? p.pool : p.none ? [] : [p]) : []);
+// "No VPN": V2Link's DNS, block lists, rules and shared connections without any server
+const NO_VPN = { id: 'direct', name: 'No VPN', protocol: 'none', none: true, address: '', port: '', outbound: null };
+const activeProfile = () => (state.activeId === 'direct' ? NO_VPN : state.activeId === 'auto' ? (state.profiles.length ? autoProfile() : null) : state.profiles.find((p) => p.id === state.activeId) || null);
 const S = () => state.settings;
 
 // =====================================================================
@@ -115,7 +117,11 @@ function confirmBox(title, text, { ok = 'OK', danger = false, cancel = 'Cancel' 
   });
 }
 
-function seg(el, value) { $$('button', el).forEach((b) => b.classList.toggle('active', b.dataset.v === value)); }
+function seg(el, value) {
+  let same = true;
+  $$(':scope > button', el).forEach((b) => { const on = b.dataset.v === value; if (on !== b.classList.contains('active')) { same = false; b.classList.toggle('active', on); } });
+  if (el.classList.contains('segmented') && (!same || !el.classList.contains('slid'))) slideThumb(el);
+}
 function onSeg(el, fn) { $$('button', el).forEach((b) => b.addEventListener('click', () => { seg(el, b.dataset.v); fn(b.dataset.v); })); }
 
 // ---------- context menu ----------
@@ -169,17 +175,32 @@ $('backdrop').onclick = closeSheets;
 $$('[data-close]').forEach((b) => b.addEventListener('click', closeSheets));
 
 // ---------- navigation ----------
-function go(page) {
+// Other scripts register what their page needs: pages.games = { show, hide }. go('firewall:log') opens a tab of a page.
+const pages = {};
+const NAV_OF = { logs: 'settings' };
+function go(target) {
+  const [page, tab] = String(target).split(':');
+  const was = rt.page;
   $$('.page').forEach((p) => p.classList.toggle('active', p.dataset.page === page));
-  $$('.side-nav button').forEach((b) => b.classList.toggle('active', b.dataset.go === page));
+  $$('.side-nav button').forEach((b) => b.classList.toggle('active', b.dataset.go === (NAV_OF[page] || page)));
+  markNav();
   rt.page = page;
-  if (page === 'network') refreshConns();
+  if (was !== page && pages[was] && pages[was].hide) pages[was].hide();
+  if (page === 'network') { if (tab) rt.netView = tab; refreshConns(true); renderNetwork(); }
+  if (page === 'home') { renderHome(); refreshConns(true); }
   if (page === 'logs') refreshLog();
   if (page === 'firewall') renderFirewall();
   if (page === 'settings') renderSettings();
   if (page === 'dns') renderDns(true);
-  if (page === 'lan') renderLan(true);
   if (page === 'tools') renderTools();
+  if (pages[page] && pages[page].show) pages[page].show(tab);
+}
+/** tabs inside a page: a segmented control plus [data-tab] blocks */
+function pageTabs(page, segId, first, onTab) {
+  const root = $$(`.page[data-page="${page}"]`)[0];
+  const open = (v) => { const t = v || rt['tab_' + page] || first; rt['tab_' + page] = t; seg($(segId), t); $$('[data-tab]', root).forEach((x) => x.classList.toggle('hidden', x.dataset.tab !== t)); if (onTab) onTab(t); };
+  $$('button', $(segId)).forEach((b) => b.addEventListener('click', () => open(b.dataset.v)));
+  return open;
 }
 $$('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
 $('sideStatus').onclick = () => go('home');
@@ -189,12 +210,14 @@ $('sideStatus').onclick = () => go('home');
 // =====================================================================
 const mq = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(t) {
-  try { localStorage.setItem('v2link-theme', t); } catch (e) { /* ignore */ }
-  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
-  else document.documentElement.removeAttribute('data-theme');
-  const dark = t === 'dark' || (t === 'system' && mq.matches);
+  const dark = t === 'dark' || (t !== 'light' && mq.matches), r = document.documentElement;
+  try { localStorage.setItem('v2link-theme', t); localStorage.setItem('v2link-accent', S().accent || 'silver'); localStorage.setItem('v2link-motion', S().motion || 'auto'); } catch (e) { /* ignore */ }
+  r.setAttribute('data-theme', dark ? 'dark' : 'light');
+  if (S().accent && S().accent !== 'silver') r.setAttribute('data-accent', S().accent); else r.removeAttribute('data-accent');
+  if (S().motion === 'off') r.setAttribute('data-motion', 'off'); else r.removeAttribute('data-motion');
   api('theme', { dark }).catch(() => {});
-  drawChart();
+  FX.themed(); if (worldMap) worldMap.colors();
+  chart.draw();
 }
 mq.addEventListener('change', () => applyTheme(S().theme));
 
@@ -234,11 +257,69 @@ function udpProfiles() {
   return p ? [p] : [];
 }
 
+/** the connections of this PC first (Road.cs), then the core that dials through them */
+async function startCore(p) {
+  if (typeof linksPrepare === 'function') await linksPrepare();
+  const q = running(p); rt.runKey = rt.roadKey; rt.runCfg = null; rt.names = {}; rt.gen = 1;
+  rt.dnsVpn = (await namesDead(q)) ? 'start' : false; rt.dnsVpnKey = dnsKey();
+  const a = startArgs(q), r = await api('start', a);
+  rt.runCfg = JSON.parse(a.config); rt.runDns = dnsKey(); rt.runId = q.id;
+  return r;
+}
+/**
+ * Whole PC mode with name lookups outside the VPN: does anybody answer there? Many networks swallow these questions, and then
+ * nothing would open although the VPN works. Tried before the start; without an answer they go through the VPN from the beginning.
+ */
+async function namesDead(q) {
+  const s = S(); if (s.mode !== 'tun' || s.dnsViaVpn !== false || q.none) return false;
+  const net = typeof linkMainId === 'function' ? linkMainId() : '', k = state.namesDead; if (k && k.net === net && Date.now() - k.at < 3 * 864e5) return true; // it was like that on this connection lately
+  const a = V2Config.dnsAddrs(s, s.dnsRemote, true).filter((x) => /^[\d.]+$/.test(x)); if (!a.length) return false;
+  const r = await api('dnsTest', { servers: a.map((addr, i) => ({ id: 'd' + i, addr, card: true })), domain: `v${Math.random().toString(36).slice(2, 9)}.example.com`, timeout: 1800 }).catch(() => null);
+  const dead = !!r && a.every((x, i) => r['d' + i] && r['d' + i].error === 'No answer'); if (dead) { state.namesDead = { net, at: Date.now() }; save(); } return dead;
+}
+/** the server that carries the traffic: the chosen one, or the one that stands in for it while it doesn't answer (keep.js) */
+const running = (p) => (rt.standIn && p && !p.auto && !p.none ? rt.standIn : p);
+
+// ---------- changes that don't cut the connection ----------
+// Rules, block lists, another server, another way to it: the running core takes them over. Open connections go on where they
+// are, new ones follow the new settings at once. Only the mode, ports, DNS and Auto's group of servers need a new start.
+const dnsKey = () => JSON.stringify(['dnsRemote', 'dnsDirect', 'dnsViaVpn', 'dnsEncrypted', 'dnsIpv6', 'dnsHosts', 'dnsCustom'].map((k) => S()[k]));
+const coreOptions = () => ({ dnsVpn: rt.dnsVpn, hostIps: rt.hostIps || {}, pins: rt.pins || {}, lanSocks: rt.lanRunning ? lanPorts().socks : 0, udpPool: rt.udpPool, links: typeof linkArgs === 'function' ? linkArgs() : null, loop: rt.info.loop });
+/** one after the other: two at the same moment would number their servers alike */
+function applyLive(p, force) { const run = () => applyNow(p, force); return (rt.live = (rt.live || Promise.resolve()).then(run, run)); }
+async function applyNow(p, force) {
+  if (!rt.runCfg || rt.runDns !== dnsKey()) return false;
+  const q = running(p), other = q.id !== rt.runId; if (!!q.auto !== !!rt.connPool) return false;
+  const named = (S().rules || []).some((r) => r.enabled !== false && r.action === 'proxy' && r.serverId && !rt.runCfg.outbounds.some((o) => o.tag === 'srv-' + r.serverId));
+  if (other) await Promise.all(poolOf(q).map((m) => refreshDynamic(m)));
+  if (named || other) { await resolveServerHosts(q); await fetchPins(q); }
+  let c, next;
+  for (let k = 0; ; k++) {
+    try { next = JSON.parse(JSON.stringify(V2Config.buildConfig(state, q.auto ? { ...q, pool: rt.connPool || q.pool } : q, coreOptions()))); c = V2Config.livePlan(rt.runCfg, next, rt.names || {}, (rt.gen || 1) + 1, force); } catch (e) { return false; }
+    if (!c) return false;
+    if (c.same) break;
+    rt.gen = (rt.gen || 1) + 1; // also after a failed try: half of it may have arrived
+    try { await api('reroute', { apiPort: apiPort(), routing: JSON.stringify({ routing: c.routing }), add: c.add.length ? JSON.stringify({ outbounds: c.add }) : '', remove: c.remove }); break; }
+    catch (e) { if (k >= 2 || !rt.connected || !/dial|deadline|did not answer|existing tag/i.test(e.message)) throw e; await sleep(2500); } // the PC is busy: a moment later is better than cutting everything
+  }
+  if (!c.same) {
+    rt.names = c.names;
+    // new rules come with new balancers, which don't know the servers V2Link had picked
+    if (rt.autoPick) for (const b of c.routing.balancers || []) if (b.tag === 'best' || b.tag === 's.best') await api('balancer', { apiPort: apiPort(), balancer: b.tag, target: (b.tag === 's.best' ? 's.' : '') + rt.autoPick.tag }).catch(() => {});
+    if (rt.voicePick) await api('balancer', { apiPort: apiPort(), balancer: 'voice', target: rt.voicePick.tag }).catch(() => {});
+    resolveServerIps(q);
+  }
+  rt.runCfg = next; rt.runKey = rt.roadKey; rt.runId = q.id;
+  if (other) { rt.ip = rt.loc = rt.ping = null; render(); updateTray(); testConnection(true); }
+  return true;
+}
+/** live when possible, with a new start otherwise */
+async function renew(p) { try { if (await applyLive(p)) return { live: true, since: rt.since, pid: rt.pid, mode: rt.mode }; } catch (e) { console.warn('live change', e.message); } return startCore(p); }
 function startArgs(p) {
   const s = S();
   rt.udpPool = s.udpServer === 'auto' ? udpProfiles() : [];
   rt.connPool = p.auto ? p.pool : null; // the servers behind auto-0, auto-1… in this connection's config
-  const cfg = V2Config.buildConfig(state, p, { hostIps: rt.hostIps || {}, pins: rt.pins || {}, lanSocks: rt.lanRunning ? lanPorts().socks : 0, udpPool: rt.udpPool });
+  const cfg = V2Config.buildConfig(state, p, coreOptions());
   rt.autoNames = p.auto ? p.pool.map((m) => m.name) : null; rt.autoNow = null; rt.autoPick = null; rt.voicePick = null;
   rt.benchAt = 0;
   return {
@@ -252,18 +333,18 @@ async function connect() {
   const p = activeProfile();
   if (!p) { toast('Add a server first'); go('servers'); return; }
   if (!rt.info.xray) {
-    if (await confirmBox('Xray core is missing', 'V2Link needs Xray-core to connect. Download it now from GitHub (about 15 MB)?', { ok: 'Download' })) await downloadCore('all');
+    if (await confirmBox('The engine is missing', 'V2Link needs Xray to connect. Download it from GitHub now (about 15 MB)?', { ok: 'Download' })) await downloadCore('all');
     return;
   }
   if (S().mode === 'tun' && !rt.info.admin) {
-    if (await confirmBox('TUN needs administrator rights', 'Restart V2Link as administrator? You will be connected again automatically.', { ok: 'Restart as Admin' })) elevate(true);
+    if (await confirmBox('Whole PC mode needs administrator rights', 'V2Link restarts as administrator and connects again by itself.', { ok: 'Restart' })) elevate(true);
     return;
   }
   if (S().mode === 'tun' && !rt.info.wintun) {
     if (await confirmBox('Wintun driver is missing', 'TUN mode needs wintun.dll (from wintun.net, about 400 KB). Download it now?', { ok: 'Download' })) await downloadCore('wintun');
     return;
   }
-  rt.busy = true; hideAlert(); render();
+  rt.busy = true; rt.standIn = null; hideAlert(); render();
   try {
     if (p.auto && !p.pool.length) throw new Error('No servers to choose from. Add servers, or pick another group for Auto.');
     if (isNotice(p)) throw new Error(`“${p.name}” is a message from your provider, not a server. Choose another server, or Auto · Best Server.`);
@@ -282,9 +363,9 @@ async function connect() {
     await fetchPins(p);
     const extraUdp = udpProfiles().filter((x) => !poolOf(p).includes(x));
     if (extraUdp.length) { const v = { auto: true, pool: extraUdp }; await resolveServerHosts(v); await fetchPins(v); }
-    const r = await api('start', startArgs(p));
+    const r = await startCore(p);
     rt.connected = true; rt.since = r.since || Date.now(); rt.mode = r.mode; rt.pid = r.pid;
-    rt.ip = null; rt.loc = null; rt.ping = null; rt.hist = []; rt.lastStats = null;
+    rt.ip = null; rt.loc = null; rt.ping = null; rt.lastStats = null; chart.clear();
     state.wasConnected = true; save();
     resolveServerIps(p);
     setTimeout(() => afterConnect(p), 700);
@@ -316,9 +397,11 @@ function reconnectSoon() {
     if (!rt.connected || rt.busy) return;
     const p = activeProfile();
     if (!p) return;
+    try { if (await applyLive(p)) return; } catch (e) { console.warn('live change', e.message); } // the core didn't take it: start it again
+    if (!rt.connected || rt.busy) return;
     rt.busy = true; render();
     try {
-      const r = await api('start', startArgs(p));
+      const r = await startCore(p);
       rt.connected = true; rt.since = r.since; rt.pid = r.pid; rt.mode = r.mode;
       resolveServerIps(p);
       hideAlert();
@@ -329,21 +412,26 @@ function reconnectSoon() {
 
 // Resolve every server name now, so Xray never has to ask Windows while connected (and can't loop into TUN).
 // A filtered answer (10.10.34.x) means the server's name is blocked by DNS on this network.
+// What was found is remembered: a server hardly ever moves, and on a bad line asking again could take longer than connecting.
 async function resolveServerHosts(p) {
-  rt.hostIps = rt.hostIps || {};
-  const hosts = V2Config.serverHosts(state, p);
-  await Promise.all(hosts.map(async (h) => {
-    let ips = await api('resolve', { host: h }).catch(() => []);
-    ips = (ips || []).filter((ip) => !/^(10\.|127\.|0\.|192\.168\.)/.test(ip));
-    if (!ips.length) {
-      // ask a public DNS directly (the network's own DNS may hide the server)
-      const r = await api('dnsTest', { servers: [{ id: 'a', addr: 'https://1.1.1.1/dns-query' }, { id: 'b', addr: '8.8.8.8' }], domain: h, timeout: 4000 }).catch(() => ({}));
-      ips = [...((r.a && !r.a.fake && r.a.ips) || []), ...((r.b && !r.b.fake && r.b.ips) || [])];
-    }
-    const v4 = ips.find((x) => !x.includes(':'));
-    if (v4 || ips[0]) rt.hostIps[h] = v4 || ips[0];
+  rt.hostIps = rt.hostIps || {}; const known = (state.hostIps = state.hostIps || {}), now = Date.now();
+  await Promise.all(V2Config.serverHosts(state, p).map((h) => {
+    const k = known[h]; if (!k || now - k[1] > 12 * 3600e3) return lookUp(h);
+    rt.hostIps[h] = k[0]; if (now - k[1] > 30 * 60e3) lookUp(h).catch(() => {}); return null; // checked again in the background
   }));
 }
+async function lookUp(h) {
+  const good = (l) => { l = (l || []).filter((ip) => !/^(10\.|127\.|0\.|192\.168\.)/.test(ip)); return l.find((x) => !x.includes(':')) || l[0] || null; };
+  // Windows first; when it hesitates or its answer is a fake one, public servers too (the network's own DNS may hide the server)
+  const ask = () => api('dnsTest', { servers: [{ id: 'a', addr: 'https://1.1.1.1/dns-query' }, { id: 'b', addr: '8.8.8.8' }], domain: h, timeout: 4000 }).then((r) => good([...((r.a && !r.a.fake && r.a.ips) || []), ...((r.b && !r.b.fake && r.b.ips) || [])]));
+  const ip = await new Promise((ok) => {
+    let left = 2, asked = false; const one = (x) => { if (x) ok(x); else if (!--left) ok(null); else more(); }, more = () => { if (!asked) { asked = true; ask().then(one, () => one(null)); } };
+    api('resolve', { host: h }).then(good).then(one, () => one(null)); setTimeout(more, 1200);
+  });
+  if (ip) { rt.hostIps[h] = ip; state.hostIps[h] = [ip, Date.now()]; save(); }
+}
+/** the server doesn't answer where it was: look its address up again next time */
+const forgetHosts = (p) => { for (const h of V2Config.serverHosts(state, p)) if (state.hostIps) delete state.hostIps[h]; };
 
 async function resolveServerIps(p) {
   rt.serverIps = new Set();
@@ -361,6 +449,7 @@ async function testConnection(quiet) {
   try {
     const r = await api('realtest', { port: probePorts().vpn });
     rt.ip = r.ip; rt.loc = r.loc; rt.ping = r.ms;
+    const used = running(activeProfile()); if (r.loc && used && !used.auto && (state.exits || {})[used.id] !== r.loc) { state.exits = { ...(state.exits || {}), [used.id]: r.loc }; save(); }
     ok = !!rt.ip;
     if (rt.ip) toast('Connected · ' + (regionName(r.loc) || r.loc || ''), 'ok');
   } catch (e) {
@@ -374,17 +463,16 @@ async function testConnection(quiet) {
 
 // After connecting: test; if it fails while Mux is on, retry once without Mux and remember the result per server.
 async function afterConnect(p) {
-  const usedMux = !p.auto && V2Config.muxActive(S(), p);
-  const ok = await testConnection(usedMux);
+  const usedMux = !p.auto && !p.none && V2Config.muxActive(S(), p);
+  const ok = await testConnection(usedMux); if (!ok) forgetHosts(p);
   if (!ok && usedMux && rt.connected && activeProfile() === p) {
     p.noMux = true;
     try {
-      await api('stop');
-      const r = await api('start', startArgs(p));
+      const r = await renew(p);
       rt.since = r.since || Date.now(); rt.pid = r.pid;
       await sleep(700);
-      if (await testConnection(true)) { save(); toast('This server does not support Mux — turned it off for this server', 'ok'); }
-      else { p.noMux = false; save(); toast('Connection test failed — the server is not answering', 'err'); }
+      if (await testConnection(true)) { save(); toast('This server does not support Mux, so it is off for this server now', 'ok'); }
+      else { p.noMux = false; save(); toast('The server is not answering', 'err'); }
     } catch (e) { p.noMux = false; showAlert(e.message); }
   }
   warmUp(true);
@@ -401,40 +489,6 @@ async function warmUp(all) {
 }
 setInterval(() => warmUp(false), 30000);
 
-// Watchdog: the connection to the server can get choked by the network while it stays "connected" — then
-// everything (Claude, DNS, sites) times out until it is rebuilt. Check the tunnel every 15 s; when it stops
-// answering twice in a row while the internet itself works, restart the core, which opens fresh connections.
-const WATCH_EVERY = 15000;
-rt.watch = { fails: 0, last: 0, recent: [] };
-async function watchTunnel() {
-  const w = rt.watch;
-  if (!rt.connected || rt.busy || (rt.bench && rt.bench.running) || Date.now() - (rt.since || 0) < 20000) { w.fails = 0; return; }
-  const P = probePorts();
-  let r;
-  try { r = await api('health', { port: P.vpn, directPort: P.direct, timeout: 8000 }); } catch (e) { return; }
-  if (r.ok) { w.fails = 0; return; }
-  if (!r.internet) { w.fails = 0; return; } // no internet at all: nothing a reconnect could fix
-  if (++w.fails < 2 || rt.busy || !rt.connected) return;
-  w.fails = 0;
-  w.recent = w.recent.filter((t) => Date.now() - t < 10 * 60000);
-  if (Date.now() - w.last < 45000) return; // just did one: give the new connections time
-  const p = activeProfile();
-  if (!p) return;
-  w.last = Date.now(); w.recent.push(w.last);
-  rt.busy = true; render();
-  try {
-    const st = await api('start', startArgs(p));
-    rt.connected = true; rt.since = st.since || Date.now(); rt.pid = st.pid; rt.mode = st.mode;
-    api('note', { msg: `Tunnel stopped answering (${p.name || 'server'}); reconnected` }).catch(() => {});
-    if (w.recent.length >= 3) toast('The server keeps getting stuck on this network — try another server', 'err');
-  } catch (e) { rt.connected = false; showAlert(e.message); }
-  rt.busy = false; render(); updateTray();
-}
-setInterval(() => {
-  if (rt.watch.running) return; // a check can take up to 16 s
-  rt.watch.running = true;
-  watchTunnel().catch(() => {}).finally(() => { rt.watch.running = false; });
-}, WATCH_EVERY);
 
 function showAlert(msg) { const a = $('alert'); a.textContent = msg; a.classList.remove('hidden'); go('home'); }
 function hideAlert() { $('alert').classList.add('hidden'); }
@@ -449,11 +503,8 @@ function render() {
   renderRules();
 }
 
-const MODE_NOTES = {
-  proxy: 'Apps that follow Windows proxy settings (browsers, most apps) go through V2Link.',
-  tun: 'Every app on this PC goes through V2Link — including games and Telegram. Needs admin.',
-  manual: `Nothing changes in Windows. Point apps at SOCKS5 127.0.0.1:${DEFAULT_SETTINGS.socksPort} or HTTP :${DEFAULT_SETTINGS.httpPort}.`,
-};
+const MODE_TEXT = { proxy: 'Browsers and most apps use the VPN', tun: 'Every app on this PC uses the VPN', manual: '' };
+const connLabel = () => (rt.busy ? (rt.connected ? 'Working…' : 'Connecting…') : rt.pausedUntil ? 'Paused' : rt.connected ? 'Connected' : 'Not connected');
 
 function renderHome() {
   const s = S();
@@ -461,30 +512,32 @@ function renderHome() {
   const power = $('power');
   power.classList.toggle('on', rt.connected && !rt.busy);
   power.classList.toggle('busy', rt.busy);
+  $('powerText').textContent = rt.busy ? (rt.connected ? 'Working' : 'Connecting') : rt.pausedUntil ? 'Resume' : rt.connected ? 'Disconnect' : needsServer() ? 'Add a server' : 'Connect';
   const st = $('stateLabel');
   st.className = 'state' + (rt.connected && !rt.busy ? ' on' : '');
-  st.textContent = rt.busy ? (rt.connected ? 'Working…' : 'Connecting…') : rt.connected ? 'Connected' : 'Not Connected';
-  $('stateSub').textContent = rt.busy ? 'Please wait' : rt.connected
-    ? ({ proxy: 'System proxy is on', tun: 'All traffic is tunneled', manual: `SOCKS ${s.socksPort} · HTTP ${s.httpPort}` }[rt.mode || s.mode])
-    : (p ? 'Click to connect' : 'Add a server to start');
+  st.textContent = connLabel();
+  $('stateSub').textContent = rt.busy ? 'One moment' : rt.pausedUntil ? `The VPN comes back at ${new Date(rt.pausedUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Click to resume now.` : rt.connected
+    ? ((rt.mode || s.mode) === 'manual' ? `Apps you set to SOCKS5 127.0.0.1:${s.socksPort} or HTTP 127.0.0.1:${s.httpPort} use the VPN` : MODE_TEXT[rt.mode || s.mode])
+    : (p ? 'Your own address is visible' : 'Add a server to start');
   seg($('modeSeg'), s.mode); seg($('modeSeg2'), s.mode);
-  $('modeNote').textContent = s.mode === 'manual' ? `Nothing changes in Windows. Point apps at SOCKS5 127.0.0.1:${s.socksPort} or HTTP 127.0.0.1:${s.httpPort}.` : MODE_NOTES[s.mode];
+  $('pauseVpn').classList.toggle('hidden', !rt.connected && !rt.pausedUntil);
 
-  $('curName').textContent = p ? p.name : 'Choose a Server';
+  $('curName').textContent = p ? p.name : 'Choose a server';
   $('curAddr').textContent = !p ? 'No server selected' : p.auto
-    ? (rt.connected && rt.autoNow ? `Using ${rt.autoNow.name} · ${rt.autoNow.text || rt.autoNow.delay + ' ms'}` : `Fastest of ${p.pool.length} servers`) : `${p.address}:${p.port}`;
+    ? (rt.connected && rt.autoNow ? `Now ${rt.autoNow.name} · ${rt.autoNow.text || rt.autoNow.delay + ' ms'}` : `Best of ${p.pool.length} servers`) : p.none ? 'Your own address, with V2Link’s DNS and block lists' : rt.standIn ? `Doesn’t answer. Using ${rt.standIn.name} until it’s back` : `${p.address}:${p.port}`;
   const tag = $('curTag');
   if (p && p.auto) { tag.className = 'tag auto'; tag.textContent = 'auto'; }
-  else if (p) { const k = p.kind === 'outline' ? 'outline' : p.protocol === 'shadowsocks' ? 'ss' : p.protocol; tag.className = 'tag ' + k; tag.textContent = k === 'shadowsocks' ? 'SS' : k; }
+  else if (p && !p.none) { const k = p.kind === 'outline' ? 'outline' : p.protocol === 'shadowsocks' ? 'ss' : p.protocol; tag.className = 'tag ' + k; tag.textContent = k === 'shadowsocks' ? 'SS' : k; }
   else tag.className = 'tag hidden';
-  $('curIcon').className = 'row-icon' + (rt.connected ? ' green' : '');
+  $('curIcon').className = 'row-icon' + (rt.connected ? ' live' : '');
 
+  $('vitals').classList.toggle('veil', !!s.hideIp && rt.connected);
   $('sIp').textContent = rt.connected ? (rt.ip || '…') : '—';
   $('sLoc').textContent = rt.connected ? (rt.loc ? regionName(rt.loc) : '…') : '—';
   const ping = rt.ping;
   const pe = $('sPing');
   pe.textContent = !rt.connected || ping == null ? '—' : ping < 0 ? 'Failed' : ping + ' ms';
-  pe.className = 'v' + (ping == null ? '' : ping < 0 ? ' bad' : ping < 400 ? ' good' : ping < 1000 ? ' mid' : ' bad');
+  pe.className = 'v' + (ping == null || !rt.connected ? '' : ping < 0 ? ' bad' : ping < 400 ? ' good' : ping < 1000 ? ' mid' : ' bad');
   $('sTime').textContent = rt.connected && rt.since ? duration(Date.now() - rt.since) : '—';
 
   $$('.adblock').forEach((x) => { x.checked = !!s.adblock; });
@@ -495,39 +548,66 @@ function renderHome() {
     if (!sel.options.length) sel.innerHTML = '<option value="">Choose…</option>' + COUNTRIES.map(([c, n]) => `<option value="${c}">${esc(n)}</option>`).join('');
     sel.value = s.country || '';
   });
-  $$('.country-tld').forEach((x) => { x.textContent = s.country ? countryTlds(s.country).map((t) => '.' + t).join(' ') + ' sites and ' + s.country.toUpperCase() + ' IPs' : ''; });
+  $$('.country-tld').forEach((x) => { x.textContent = s.country ? countryTlds(s.country).map((t) => '.' + t).join(' ') + ' sites and ' + s.country.toUpperCase() + ' addresses' : ''; });
   $('routeNote').textContent = {
     all: 'Everything goes through the VPN unless a rule says otherwise.',
-    'bypass-country': 'Sites and IPs of the chosen country connect directly; everything else uses the VPN.',
-    selected: 'Only traffic matching a VPN rule uses the VPN. Everything else connects directly.',
+    'bypass-country': 'Sites and addresses of this country connect directly; everything else uses the VPN.',
+    selected: 'Only what your VPN list names uses the VPN. Everything else connects directly.',
   }[s.routing];
+  renderMap();
   renderBanners();
+}
+
+// The map shows where this PC is, where the VPN comes out, and the countries it talks to right now
+let worldMap = null;
+/** where this PC really is: asked without the VPN, remembered for a few days. Windows' region setting is often something else */
+const homeCountry = () => (state.home && state.home.cc) || String(rt.info.region || '').toUpperCase() || null;
+async function findHome() {
+  if (rt.busy || (state.home && Date.now() - state.home.at < 3 * 864e5)) return;
+  const r = await api('realtest', { port: rt.connected ? probePorts().direct : 0 }).catch(() => null);
+  if (r && r.loc && !(rt.connected && r.ip === rt.ip)) { state.home = { cc: r.loc, at: Date.now() }; save(); renderMap(); }
+}
+/** the country the chosen server comes out in: what the last connection showed, otherwise where its address is registered */
+function exitCountry() {
+  const p = running(activeProfile()), known = (state.exits || {})[p ? p.id : '']; if (rt.connected && rt.loc) return rt.loc; if (known) return known;
+  if (!p) return null; if (p.none) return homeCountry(); const a = String(p.address || ''); if (!V2Common.isIp(a)) return null;
+  if (!rt.geo || !(a in rt.geo)) { rt.geo = { ...(rt.geo || {}), [a]: '' }; api('geo', { ips: [a] }).then((r) => { rt.geo = { ...rt.geo, ...r }; renderMap(); }).catch(() => {}); return null; }
+  return /^[A-Z]{2}$/i.test(rt.geo[a]) ? rt.geo[a].toUpperCase() : null;
+}
+function renderMap() {
+  if (!worldMap) return;
+  const seen = new Map();
+  for (const c of rt.conns) if (c.cc && c.cc !== 'LAN' && c.route !== 'listen' && c.route !== 'tunnel' && c.route !== 'local') { const kind = c.route === 'vpn' ? 'vpn' : 'direct', x = seen.get(c.cc + kind) || { cc: c.cc, kind, n: 0 }; x.n++; seen.set(c.cc + kind, x); }
+  worldMap.set({ state: rt.busy ? 'busy' : rt.connected ? 'on' : 'off', from: homeCountry(), to: exitCountry(), ping: rt.connected ? rt.ping : null, others: [...seen.values()].sort((x, y) => y.n - x.n) });
 }
 
 function renderSide() {
   const el = $('sideStatus');
   el.className = 'side-status' + (rt.busy ? ' busy' : rt.connected ? ' on' : '');
-  $('sideState').textContent = rt.busy ? 'Working…' : rt.connected ? 'Connected' : 'Not Connected';
+  $('sideState').textContent = connLabel();
   const p = activeProfile();
   $('sideSub').textContent = rt.connected ? `↓ ${speed(rt.down)}  ↑ ${speed(rt.up)}` : (p ? p.name : 'No server');
   $('navServers').textContent = state.profiles.length || '';
   $('navRules').textContent = (S().rules || []).length || '';
-  const fwn = state.firewall.ips.length + state.firewall.apps.length + state.firewall.ports.length;
-  $('navFw').textContent = state.firewall.killSwitch ? 'ON' : (fwn || '');
+  if (typeof guardBadge === 'function') guardBadge();
 }
 
 function renderBanners() {
   const b = [];
-  if (rt.info && rt.info.xray === null) b.push(`<div class="banner"><div class="banner-text"><b>Xray core not found</b><span>Download the official Xray-core to connect.</span></div><button class="btn filled" data-dl="all">Download</button></div>`);
-  if (state.firewall.killSwitch && !rt.connected) b.push(`<div class="banner red"><div class="banner-text"><b>Kill switch is blocking the internet</b><span>Connect, or turn the kill switch off to browse without the VPN.</span></div><button class="btn filled" id="ksOffBtn">Turn Off</button></div>`);
+  if (rt.info && rt.info.xray === null) b.push(`<div class="banner"><div class="banner-text"><b>The engine is missing</b><span>V2Link needs Xray to connect. It comes from its official page on GitHub.</span></div><button class="btn filled" data-dl="all">Download</button></div>`);
+  if (state.firewall.killSwitch && !rt.connected) b.push(`<div class="banner red"><div class="banner-text"><b>Kill switch is blocking the internet</b><span>Connect, or turn the kill switch off to browse without the VPN.</span></div><button class="btn filled" id="ksOffBtn">Turn off</button></div>`);
+  if (typeof linkBanner === 'function') b.push(...linkBanner());
   if (typeof extraBanners === 'function') b.push(...extraBanners());
   $('banners').innerHTML = b.join('');
   if (typeof bindExtraBanners === 'function') bindExtraBanners();
+  if ($('linkBoth')) { $('linkBoth').onclick = () => linkBoth(); $('linkNot').onclick = () => { LK().asked = linkPair(); save(); renderBanners(); }; }
   $$('[data-dl]', $('banners')).forEach((x) => { x.onclick = () => downloadCore(x.dataset.dl); });
   if ($('ksOffBtn')) $('ksOffBtn').onclick = () => applyKillSwitch(false);
 }
 
-$('power').onclick = () => (rt.connected ? disconnect() : connect());
+/** a new user has nothing to connect to yet; the big button then leads to the first step */
+const needsServer = () => !state.profiles.length && state.activeId !== 'direct';
+$('power').onclick = () => (rt.connected ? disconnect() : needsServer() ? openAdd() : connect());
 $('testBtn').onclick = testConnection;
 onSeg($('modeSeg'), (v) => setMode(v));
 onSeg($('modeSeg2'), (v) => setMode(v));
@@ -535,7 +615,7 @@ async function setMode(v) {
   if (v === S().mode) return;
   if (v === 'tun' && !rt.info.admin) {
     seg($('modeSeg'), S().mode); seg($('modeSeg2'), S().mode);
-    if (await confirmBox('TUN needs administrator rights', 'Restart V2Link as administrator to use TUN mode?', { ok: 'Restart as Admin' })) { S().mode = 'tun'; save(); elevate(rt.connected); }
+    if (await confirmBox('Whole PC mode needs administrator rights', 'V2Link restarts as administrator and switches over.', { ok: 'Restart' })) { S().mode = 'tun'; save(); elevate(rt.connected); }
     return;
   }
   saveSettings({ mode: v });
@@ -552,7 +632,7 @@ $$('.country-select').forEach((el) => el.addEventListener('change', () => { if (
 $$('.adblock').forEach((el) => el.addEventListener('change', () => saveSettings({ adblock: el.checked })));
 $$('.killswitch').forEach((el) => el.addEventListener('change', () => applyKillSwitch(el.checked)));
 
-const NO_RECONNECT = new Set(['autoConnect', 'autoUpdate', 'closeToTray', 'minimizeToTray', 'keepWarm', 'theme', 'monitorEvery', 'hotkey', 'browserHost', 'autoCheckUpdate', 'lang']);
+const NO_RECONNECT = new Set(['failover', 'accent', 'motion', 'hideIp', 'autoUnknown', 'speedV2', 'autoConnect', 'autoUpdate', 'closeToTray', 'minimizeToTray', 'keepWarm', 'theme', 'monitorEvery', 'hotkey', 'browserHost', 'autoCheckUpdate', 'lang']);
 function saveSettings(patch) {
   Object.assign(state.settings, patch);
   save();
@@ -564,14 +644,15 @@ function saveSettings(patch) {
 // =====================================================================
 // Traffic stats + chart
 // =====================================================================
-const isVpnTag = (k) => k === 'proxy' || k.startsWith('srv-') || k.startsWith('auto-') || k.startsWith('udp-');
+const plainTag = (k) => String(k).replace(/~\d+$/, ''); // "proxy~3" is the third server this session
+const isVpnTag = (k) => k === 'proxy' || k.startsWith('s.') || k.startsWith('srv-') || k.startsWith('auto-') || k.startsWith('udp-');
 async function pollStats() {
   if (!rt.connected) { rt.up = rt.down = 0; return; }
   let st;
   try { st = await api('stats'); } catch (e) { return; }
   if (!st) return;
   const now = performance.now();
-  const sum = (obj, pred, key) => Object.entries(obj || {}).filter(([k]) => pred(k)).reduce((a, [, v]) => a + (v[key] || 0), 0);
+  const sum = (obj, pred, key) => Object.entries(obj || {}).filter(([k]) => pred(plainTag(k))).reduce((a, [, v]) => a + (v[key] || 0), 0);
   const inb = (k) => k !== 'api' && k !== 'metrics';
   const cur = {
     up: sum(st.inbound, inb, 'uplink'), down: sum(st.inbound, inb, 'downlink'),
@@ -590,56 +671,20 @@ async function pollStats() {
     const now2 = best ? { name: rt.autoNames[+best.outbound_tag.slice(5)] || best.outbound_tag, delay: best.delay } : null;
     if (JSON.stringify(now2) !== JSON.stringify(rt.autoNow)) { rt.autoNow = now2; renderHome(); }
   }
-  rt.hist.push([rt.down, rt.up]);
-  if (rt.hist.length > 90) rt.hist.shift();
-  $('tDown').textContent = speed(rt.down); $('tUp').textContent = speed(rt.up);
-  $('tDownT').textContent = bytes(cur.down) + ' total'; $('tUpT').textContent = bytes(cur.up) + ' total';
-  $('tSplit').innerHTML = `<span>Through VPN <b>${bytes(cur.vpnUp + cur.vpnDown)}</b></span><span>Direct <b>${bytes(cur.directUp + cur.directDown)}</b></span>`;
+  chart.push([rt.down, rt.up]);
+  if (worldMap) worldMap.set({ flow: [rt.down, rt.up] });
+  countTo($('tDown'), rt.down, speed); countTo($('tUp'), rt.up, speed);
+  $('tDownT').textContent = bytes(cur.down) + ' in total'; $('tUpT').textContent = bytes(cur.up) + ' in total';
+  const viaVpn = cur.vpnUp + cur.vpnDown, viaDirect = cur.directUp + cur.directDown;
+  $('tSplit').innerHTML = `<span>VPN <b>${bytes(viaVpn)}</b></span><span class="mix"><i style="width:${viaVpn + viaDirect ? Math.round(viaVpn / (viaVpn + viaDirect) * 100) : 0}%"></i></span><span>Direct <b>${bytes(viaDirect)}</b></span>`;
+  if (rt.onStats) rt.onStats(st);
   // live speeds in the tray tooltip (every ~2 s)
   if (!rt.tipAt || now - rt.tipAt > 1900) {
     rt.tipAt = now;
     api('trayTip', { text: `↓ ${speed(rt.down)}   ↑ ${speed(rt.up)}\nThis session ${bytes(cur.up + cur.down)}` }).catch(() => {});
   }
-  drawChart();
 }
-
-function drawChart() {
-  const c = $('chart');
-  if (!c || !c.offsetWidth) return;
-  const dpr = devicePixelRatio || 1;
-  const w = c.offsetWidth, h = c.offsetHeight;
-  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
-  const g = c.getContext('2d');
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, w, h);
-  const cs = getComputedStyle(document.documentElement);
-  const blue = cs.getPropertyValue('--blue').trim(), purple = cs.getPropertyValue('--purple').trim(), sep = cs.getPropertyValue('--sep').trim();
-  g.strokeStyle = sep; g.lineWidth = 1;
-  for (let i = 1; i < 4; i++) { const y = Math.round((h / 4) * i) + .5; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-  const data = rt.hist;
-  if (data.length < 2) return;
-  const max = Math.max(32 * 1024, ...data.map((d) => Math.max(d[0], d[1]))) * 1.15;
-  const n = 90;
-  const x = (i) => w - (data.length - 1 - i) * (w / (n - 1));
-  const line = (idx, color, fill) => {
-    g.beginPath();
-    data.forEach((d, i) => { const y = h - (d[idx] / max) * (h - 4) - 2; i ? g.lineTo(x(i), y) : g.moveTo(x(i), y); });
-    g.strokeStyle = color; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke();
-    if (fill) {
-      g.lineTo(x(data.length - 1), h); g.lineTo(x(0), h); g.closePath();
-      const gr = g.createLinearGradient(0, 0, 0, h);
-      gr.addColorStop(0, color + '44'); gr.addColorStop(1, color + '00');
-      g.fillStyle = gr; g.fill();
-    }
-  };
-  line(0, blue, true);
-  line(1, purple, false);
-  g.fillStyle = cs.getPropertyValue('--label-2').trim(); g.font = '10px ' + cs.getPropertyValue('--font');
-  g.fillText(speed(max / 1.15), 4, 11);
-}
-window.addEventListener('resize', drawChart);
-if (window.ResizeObserver) new ResizeObserver(() => drawChart()).observe($('chart').parentElement);
-$$('.side-nav button').forEach((b) => { const t = b.querySelector('span'); if (t) b.title = t.textContent; });
+const chart = new LiveChart($('chart'), { size: 90, floor: 32 * 1024, format: speed, lines: [{ name: 'download', color: '--down' }, { name: 'upload', color: '--up' }] });
 
 // =====================================================================
 // Servers
@@ -651,8 +696,11 @@ function sortedProfiles(list) {
     const v = (p) => { const l = state.latency[p.id]; return l == null ? 1e9 : l < 0 ? 1e8 : l; };
     return list.slice().sort((a, b) => v(a) - v(b));
   }
+  if (s === 'speed' && state.bench) { const place = new Map(benchRank(list, state.bench.res || {}).map((p, i) => [p.id, i])); return list.slice().sort((a, b) => (place.get(a.id) ?? 1e6) - (place.get(b.id) ?? 1e6)); }
   return list;
 }
+/** what the last test of all servers said, for the list */
+function speedText(p) { const r = state.bench && state.bench.res && state.bench.res[p.id]; if (rt.bench && rt.bench.busy.has(p.id)) return 'testing…'; return r && (r.down || r.up) ? [r.down && `↓ ${fmtMbps(r.down.mbps)}`, r.up && `↑ ${fmtMbps(r.up.mbps)}`].filter(Boolean).join('  ') : ''; }
 
 function renderServers() {
   const q = $('search').value.trim().toLowerCase();
@@ -664,12 +712,12 @@ function renderServers() {
     $('emptyAdd').onclick = openAdd;
     return;
   }
-  const groups = [{ id: null, name: 'My Servers' }, ...state.subs];
+  const groups = [{ id: null, name: 'My servers' }, ...state.subs];
   let html = '';
   if (!q && state.profiles.length > 1) {
     const auto = state.activeId === 'auto';
     const from = S().autoPool || 'all';
-    const opts = [['all', 'All Servers'], ['mine', 'My Servers'], ...state.subs.map((x) => [x.id, x.name])];
+    const opts = [['all', 'All servers'], ['mine', 'My servers'], ...state.subs.map((x) => [x.id, x.name])];
     html += `<div class="group"><div class="row server auto-row${auto ? ' active' : ''}${auto && rt.connected ? ' connected' : ''}" data-id="auto">
       <span class="check"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span>
       <span class="row-main"><span class="row-title">Auto · Best Server</span><span class="row-sub">${auto && rt.connected && rt.autoNow ? `Using ${esc(rt.autoNow.name)} · ${esc(rt.autoNow.text || rt.autoNow.delay + ' ms')}` : ({ down: 'Uses the server with the fastest download', up: 'Uses the server with the fastest upload', voice: 'Uses the best server for voice and games' }[S().autoBy] || 'Uses the fastest server that works, and switches if it fails')}</span></span>
@@ -694,6 +742,7 @@ function renderServers() {
       html += `<div class="row server${active ? ' active' : ''}${active && rt.connected ? ' connected' : ''}" data-id="${p.id}">
         <span class="check"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span>
         <span class="row-main"><span class="row-title">${esc(p.name)}</span><span class="row-sub">${esc(p.address)}:${esc(p.port)}</span></span>
+        <span class="spd" title="Mbps in the last test">${speedText(p)}</span>
         <span class="tag ${k}">${k === 'shadowsocks' ? 'SS' : esc(k)}</span>
         <span class="lat ${latCls}">${latTxt}</span>
         <span class="server-actions">
@@ -728,6 +777,7 @@ function renderServers() {
         { label: 'Copy Share Link', icon: 'copy', action: () => serverAction('share', id) },
         { label: 'Show QR Code', icon: 'copy', action: () => { const p = state.profiles.find((x) => x.id === id); if (p) showQr(p.name, V2Parser.toLink(p), 'Scan with V2Link or any V2Ray / Xray app on your phone.'); } },
         { label: 'Test Latency', icon: 'direct', action: () => serverAction('ping', id) },
+        { label: 'Test Speed', icon: 'direct', action: () => { const p = state.profiles.find((x) => x.id === id); if (p) startBench([p]); } },
         '-',
         { label: 'Delete', icon: 'kill', danger: true, action: () => serverAction('del', id) },
       ]);
@@ -738,7 +788,7 @@ function renderServers() {
 
 function selectServer(id) {
   if (state.activeId === id) return;
-  state.activeId = id; save();
+  state.activeId = id; rt.standIn = null; save();
   render(); updateTray();
   if (rt.connected) reconnectSoon();
 }
@@ -771,6 +821,7 @@ async function pingProfiles(list) {
   $('pingAllBtn').classList.remove('spin');
 }
 $('pingAllBtn').onclick = () => pingProfiles(state.profiles);
+$('speedAllBtn').onclick = () => { go('tools:servers'); if (!rt.bench.running) startBench(); };
 $('search').addEventListener('input', renderServers);
 onSeg($('sortSeg'), (v) => { state.sort = v; save(); renderServers(); });
 
@@ -1026,7 +1077,7 @@ $('edSave').onclick = () => {
 $('edCopy').onclick = async () => { const p = state.profiles.find((x) => x.id === rt.editing); if (p) { await api('copy', { text: V2Parser.toLink(p) }); toast('Link copied', 'ok'); } };
 $('edPing').onclick = async () => {
   const p = state.profiles.find((x) => x.id === rt.editing); if (!p) return;
-  if (isUdpServer(p)) { $('edPingVal').textContent = 'UDP server — connect to test it'; return; }
+  if (isUdpServer(p)) { $('edPingVal').textContent = 'UDP server: connect to test it'; return; }
   $('edPingVal').textContent = '…';
   const r = await api('tcping', { targets: [{ id: p.id, host: p.address, port: Number(p.port) }] });
   state.latency[p.id] = r[p.id]; save();
@@ -1061,8 +1112,8 @@ function ruleLabel(r) {
 
 // ---------- split tunneling: three lists of websites ----------
 const LANES = [
-  { action: 'proxy', cls: '', title: 'Through VPN', sub: 'Always use the VPN', ph: 'youtube.com x.com', subApp: 'These apps always use the VPN', phApp: 'chrome.exe' },
-  { action: 'direct', cls: 'green', title: 'Direct — Main Internet', sub: 'Skip the VPN and use your normal connection', ph: 'mybank.com localnews.com', subApp: 'These apps skip the VPN', phApp: 'steam.exe' },
+  { action: 'proxy', cls: '', title: 'Through the VPN', sub: 'Always use the VPN', ph: 'youtube.com x.com', subApp: 'These apps always use the VPN', phApp: 'chrome.exe' },
+  { action: 'direct', cls: 'green', title: 'Direct', sub: 'Skip the VPN and use your normal connection', ph: 'mybank.com localnews.com', subApp: 'These apps skip the VPN', phApp: 'steam.exe' },
   { action: 'block', cls: 'red', title: 'Blocked', sub: 'Never open these sites', ph: 'ads.example.com', subApp: 'No internet through V2Link', phApp: 'updater.exe' },
 ];
 const SPLIT_NOTE = {
@@ -1092,7 +1143,7 @@ $('hintTun').onclick = () => setMode('tun');
 async function setupTelegram() {
   try {
     await api('telegramProxy', { port: S().socksPort });
-    toast(rt.connected ? 'In Telegram, press Enable to use V2Link' : 'In Telegram, press Enable — it works whenever V2Link is connected', 'ok');
+    toast(rt.connected ? 'In Telegram, press Enable to use V2Link' : 'In Telegram, press Enable. It works whenever V2Link is connected', 'ok');
   } catch (e) { toast(e.message, 'err'); }
 }
 $('hintTelegram').onclick = setupTelegram;
@@ -1133,7 +1184,7 @@ function renderSplit() {
   const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.add : null;
   const chip = (r) => isApp
     ? `<span class="dchip appchip${r.enabled === false ? ' off' : ''}" data-id="${r.id}" draggable="true" title="${esc(r.path || r.value)}">${appIcon(r.path, r.value)}<span>${esc(r.value)}</span><button data-del="${r.id}" aria-label="Remove">×</button></span>`
-    : `<span class="dchip${r.enabled === false ? ' off' : ''}" data-id="${r.id}" draggable="true" title="${esc(r.value)} — drag to another list, right-click for options"><span>${esc(r.value)}</span><button data-del="${r.id}" aria-label="Remove">×</button></span>`;
+    : `<span class="dchip${r.enabled === false ? ' off' : ''}" data-id="${r.id}" draggable="true" title="${esc(r.value)} · drag it to another list, right-click for options"><span>${esc(r.value)}</span><button data-del="${r.id}" aria-label="Remove">×</button></span>`;
   box.innerHTML = LANES.map((l) => {
     const items = items0.filter((r) => r.action === l.action).sort((a, b) => a.value.localeCompare(b.value));
     return `<div class="lane ${l.cls}" data-lane="${l.action}">
@@ -1279,7 +1330,7 @@ function renderQuickAdd() {
 }
 
 const RULE_HINTS = {
-  domain: 'Example: instagram.com — covers all its subdomains.',
+  domain: 'Example: instagram.com. Covers all its subdomains.',
   ip: 'Example: 1.2.3.4, 1.2.3.0/24 or 1.2.3.4-1.2.3.40',
   app: 'Program name such as telegram.exe, or choose a running app.',
   geosite: 'A category from geosite.dat, e.g. google, youtube, telegram, category-ads-all.',
@@ -1507,7 +1558,7 @@ function renderNetwork(soft) {
       }).join('') + '</tbody>';
     t.__rows = shown;
     $('netNote').textContent = rows.length > 500 ? `Showing 500 of ${rows.length}.` :
-      (rt.connected && rt.mode === 'proxy' ? 'In System Proxy mode, apps connect to V2Link on 127.0.0.1 — open the Sites tab to see where that traffic goes.' : '');
+      (rt.connected && rt.mode === 'proxy' ? 'In System Proxy mode, apps connect to V2Link on 127.0.0.1. Open the Sites tab to see where that traffic goes.' : '');
   } else if (rt.netView === 'apps') {
     const map = new Map();
     for (const c of ext) {
@@ -1538,7 +1589,7 @@ function renderNetwork(soft) {
     rows = rows.slice(0, 600);
     t.innerHTML = `<thead><tr>${th('host', 'Site / Address')}<th>App</th>${th('count', 'Requests', 'num')}${th('last', 'Last Seen')}${th('route', 'Route')}<th></th></tr></thead><tbody>` +
       rows.map((x, i) => {
-        const [lbl, cls] = x.out === 'block' ? ['Blocked', 'fw'] : x.out === 'direct' ? ['Direct', 'direct'] : [x.out === 'proxy' ? 'VPN' : x.out, 'vpn'];
+        const [lbl, cls] = x.out === 'block' ? ['Blocked', 'fw'] : x.out === 'direct' ? ['Direct', 'direct'] : [/^(s\.)?(proxy|auto-\d+)$/.test(x.out) ? 'VPN' : /^srv-/.test(x.out) ? (state.profiles.find((p) => 'srv-' + p.id === x.out) || { name: x.out }).name : x.out, 'vpn'];
         return `<tr data-i="${i}"><td class="mono">${esc(x.host)}<span class="sub">:${esc(x.port)}</span></td><td class="dim">${esc([...x.apps].slice(0, 3).join(', '))}</td>
           <td class="num">${x.count}</td><td class="dim">${new Date(x.last).toLocaleTimeString()}</td><td><span class="pill ${cls}">${esc(lbl)}</span></td><td>${more}</td></tr>`;
       }).join('') + '</tbody>';
@@ -1671,7 +1722,7 @@ async function pollAccess() {
   for (const l of lines) {
     const m = ACCESS_RE.exec(l);
     if (!m) continue;
-    const host = m[5].replace(/^\[|\]$/g, '');
+    m[8] = plainTag(m[8]); const host = m[5].replace(/^\[|\]$/g, '');
     const key = host + ':' + m[6];
     let x = rt.sites.get(key);
     if (!x) { x = { host, port: m[6], count: 0, apps: new Set(), out: m[8], last: now }; rt.sites.set(key, x); }
@@ -1743,7 +1794,7 @@ function renderFirewall() {
 
 async function needAdmin(what) {
   if (rt.info.admin) return true;
-  if (await confirmBox('Administrator rights needed', `${what} uses Windows Firewall, which needs administrator rights.\nRestart V2Link as administrator now?`, { ok: 'Restart as Admin' })) elevate(rt.connected);
+  if (await confirmBox('Administrator rights needed', `${what} needs administrator rights. Restart V2Link as administrator now?`, { ok: 'Restart' })) elevate(rt.connected);
   return false;
 }
 
@@ -1907,11 +1958,11 @@ $('logClear').onclick = async () => { await api('clearLogs'); refreshLog(); toas
 // =====================================================================
 // Settings
 // =====================================================================
-const BOUND = ['autoConnect', 'closeToTray', 'minimizeToTray', 'keepWarm', 'allowPlainVless', 'socksPort', 'httpPort', 'allowLan', 'blockQuic', 'tunMtu', 'tunIpv6', 'tunLeak', 'tunQuic', 'autoBy', 'autoEvery', 'udpServer',
+const BOUND = ['failover', 'autoConnect', 'closeToTray', 'minimizeToTray', 'keepWarm', 'allowPlainVless', 'socksPort', 'httpPort', 'allowLan', 'blockQuic', 'tunMtu', 'tunIpv6', 'tunLeak', 'tunQuic', 'autoBy', 'autoEvery', 'udpServer',
   'fragment', 'fragPackets', 'fragLength', 'fragInterval', 'mux', 'muxConcurrency', 'accessLog', 'logLevel', 'autoUpdate', 'hotkey', 'autoCheckUpdate'];
 const UDP_SUBS = {
   '': 'Same server as everything else',
-  direct: 'Without the VPN — lowest ping, if your network allows the game or call',
+  direct: 'Without the VPN: lowest ping, if your network allows the game or call',
   auto: 'The server that tests best for voice; checked again every few minutes',
 };
 function renderSettings() {
@@ -1921,7 +1972,7 @@ function renderSettings() {
   if (us) {
     const list = state.profiles.filter((p) => !isNotice(p));
     if (s.udpServer && !['direct', 'auto'].includes(s.udpServer) && !list.some((p) => p.id === s.udpServer)) s.udpServer = '';
-    us.innerHTML = [['', 'Same as Main Server'], ['direct', 'Direct (No VPN)'], ['auto', 'Best for Voice (Auto)'], ...list.map((p) => [p.id, p.name])]
+    us.innerHTML = [['', 'Same as the main server'], ['direct', 'Direct, without the VPN'], ['auto', 'Best for voice (auto)'], ...list.map((p) => [p.id, p.name])]
       .map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join('');
     $('udpServerSub').textContent = UDP_SUBS[s.udpServer] ?? 'Calls and games use this server; everything else uses the main one';
   }
@@ -1935,7 +1986,7 @@ function renderSettings() {
   seg($('themeSeg'), s.theme || 'system');
   seg($('modeSeg2'), s.mode);
   const i = rt.info;
-  $('adminSub').textContent = i.admin ? 'Running as administrator — TUN and Firewall are available' : 'Needed for TUN mode, Firewall and the kill switch';
+  $('adminSub').textContent = i.admin ? 'V2Link has them, so everything here works' : 'Needed for Whole PC mode, the firewall, the kill switch and LAN Party games';
   $('elevateBtn2').classList.toggle('hidden', !!i.admin);
   $('autostart').checked = !!i.autostart;
   $('desktopShortcut').checked = !!i.desktopShortcut;
@@ -1943,7 +1994,7 @@ function renderSettings() {
   $('coreSub').textContent = i.xray ? `Version ${i.xray}` : 'Not installed';
   $('dlXray').textContent = i.xray ? 'Update' : 'Download';
   $('geoSub').textContent = i.geoip && i.geosite ? `Updated ${i.geoDate}` : 'Missing';
-  $('wintunSub').textContent = i.wintun ? 'Installed — needed for TUN mode' : 'Not installed — needed for TUN mode';
+  $('wintunSub').textContent = i.wintun ? 'Installed. Whole PC mode and LAN Party need it' : 'Not installed. Whole PC mode and LAN Party need it';
   $('dlWintun').textContent = i.wintun ? 'Re-download' : 'Download';
   $('aboutVer').textContent = `Version ${i.version || ''} · Xray ${i.xray || '—'}`;
   $('lanSub').textContent = s.allowLan ? `Others can use ${lanHint()}:${s.socksPort} (SOCKS) or :${s.httpPort} (HTTP)` : "Phones and other PCs can use this PC's proxy";
@@ -2062,14 +2113,17 @@ $('clearBtn').onclick = async () => {
 function updateTray() {
   const p = activeProfile();
   api('tray', {
-    connected: rt.connected, mode: S().mode, server: p ? V2I18n.t(p.name) : '', closeToTray: S().closeToTray, minimizeToTray: S().minimizeToTray !== false,
+    connected: rt.connected, mode: S().mode, busy: rt.busy, server: p ? V2I18n.t(p.name) : '', closeToTray: S().closeToTray, minimizeToTray: S().minimizeToTray !== false,
     rtl: V2I18n.rtl, labels: Object.fromEntries(['Connected', 'Not Connected', 'Disconnect', 'Connect', 'Mode', 'System Proxy', 'TUN · Whole System', 'Ports Only', 'Server', 'Network', 'Tools', 'Firewall', 'Settings', 'Open V2Link', 'Quit'].map((k) => [k, V2I18n.t(k)])),
     servers: [...(state.profiles.length > 1 ? [{ id: 'auto', name: 'Auto · Best Server', active: state.activeId === 'auto' }] : []),
       ...state.profiles.slice(0, 40).map((x) => ({ id: x.id, name: x.name, active: x.id === state.activeId }))],
   }).catch(() => {});
 }
 
+// other scripts add their events here, and what they need once the app is loaded
+const hostEvents = {}, ready = [() => { setTimeout(findHome, 5000); setInterval(findHome, 600000); }];
 function onHostEvent(evt, data) {
+  if (hostEvents[evt]) { hostEvents[evt](data); return; }
   if (evt === 'tray') {
     if (data.action === 'toggle') { rt.connected ? disconnect() : connect(); if (data.hotkey) api('notify', { title: 'V2Link', text: rt.connected ? 'Disconnecting…' : 'Connecting…' }).catch(() => {}); }
     else if (data.action === 'mode') setMode(data.value);
@@ -2114,6 +2168,7 @@ async function init() {
   if (state.firewall.killSwitch !== rt.info.killSwitch) { state.firewall.killSwitch = !!rt.info.killSwitch; save(); }
   render(); renderSettings(); updateTray();
   await afterInit();
+  for (const f of ready) { try { f(); } catch (e) { console.error(e); } }
   refreshConns(true);
   if (rt.info.admin && (state.firewall.ips.length || state.firewall.apps.length || state.firewall.ports.length)) syncFirewall(true);
 
@@ -2129,9 +2184,8 @@ async function init() {
 
   // live loops
   setInterval(() => { pollStats(); if (rt.connected) { $('sTime').textContent = duration(Date.now() - rt.since); } renderSide(); }, 1000);
-  setInterval(() => { if (rt.page === 'network' || rt.page === 'home' || $('pickSheet').classList.contains('open')) refreshConns(); }, Math.max(1, S().monitorEvery) * 1000);
+  let homeN = 0; setInterval(() => { if (document.hidden) return; if (rt.page === 'network' || $('pickSheet').classList.contains('open') || (rt.page === 'home' && ++homeN % 3 === 0)) refreshConns(); }, Math.max(1, S().monitorEvery) * 1000);
   setInterval(pollAccess, 2000);
   setInterval(() => { if ($('logFollow').checked && rt.page === 'logs' && rt.logView !== 'config') refreshLog(); }, 2000);
 }
 rt.page = 'home';
-init().catch((e) => { console.error(e); toast(e.message, 'err'); });

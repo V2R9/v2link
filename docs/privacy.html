@@ -33,16 +33,18 @@
 
   <h2>What is stored, and where</h2>
   <p>The servers, subscription links, rules and settings you add are stored only on your device: in the V2Link folder inside AppData for the Windows app, and in the browser's local extension storage for the extension. Nothing is sent to the developers or to any third party. Removing the app or the extension removes this data.</p>
-  <p>If you turn on Record Visited Sites, the Windows app keeps a list of the sites that went through it, only on your computer, so it can show them on the Network page.</p>
+  <p>While you are connected, the Windows app notes the sites that go through it in a temporary file on your computer, so it can show them on the Activity page. The file is deleted when you disconnect, and you can turn this off with Record Visited Sites in Settings. The history of the firewall and the data used by each program are also kept only there.</p>
 
   <h2>Network connections V2Link makes</h2>
   <ul>
     <li>Your servers: when you connect, your traffic goes through the server you chose. The operator of that server, not V2Link, is responsible for how it handles your traffic.</li>
     <li>Subscription links and Outline keys that you add are downloaded to read the server list.</li>
     <li>Connection test: www.cloudflare.com/cdn-cgi/trace is requested to show your IP address and country.</li>
-    <li>Speed test: speed.cloudflare.com, only when you start a test.</li>
+    <li>Speed and server tests: speed.cloudflare.com, and cachefly.cachefly.net, fsn1-speed.hetzner.com or proof.ovh.net when it refuses. Only when you start a test, or when you let Auto choose servers by speed or calls.</li>
+    <li>While you use two internet connections, or the Internet Boost page is open: a small ping to 1.1.1.1, 8.8.8.8 and 9.9.9.9 every few seconds, to notice when a connection stops working.</li>
     <li>Updates: the Windows app checks GitHub once a day for a new version. You can turn this off in Settings.</li>
-    <li>Tests you start: the site test contacts the site you enter, and the DNS test asks the DNS servers in your list.</li>
+    <li>Tests you start: the site test contacts the site you enter, the services test asks each service in its list for its front page, the DNS test asks the DNS servers in your list, and the game region test asks Amazon's public ping servers.</li>
+    <li>LAN Party, only while one of your networks is on: friends find each other through public message servers (broker.emqx.io, broker.hivemq.com and test.mosquitto.org; you can change them). These see your internet address, a random room name and an encrypted note they can't read. stun.cloudflare.com, stun.l.google.com and stun.sipgate.net tell V2Link its own address. Games, chat and files go straight to your friends, encrypted.</li>
     <li>Downloads you ask for: Xray-core and the GeoIP and GeoSite lists from GitHub, and the Wintun driver from wintun.net.</li>
   </ul>
 

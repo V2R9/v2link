@@ -15,18 +15,37 @@ V2Link is **not** a VPN service. It connects to servers you own or rent, and giv
 
 **One portable file** — `V2Link.exe`. Nothing to install: run it from any folder or a USB stick. Windows 10 and 11. It includes the official [Xray-core](https://github.com/XTLS/Xray-core).
 
+**Servers**
+
 - **Protocols:** VLESS (REALITY, XTLS Vision), VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, Outline keys (`ss://` and dynamic `ssconf://`)
 - **Transports:** TCP, WebSocket, gRPC, XHTTP, HTTPUpgrade, mKCP, with TLS or REALITY; certificate pins (`pcs`)
 - **Import:** share links, subscriptions (auto-refresh, data used and days left), Xray JSON, WireGuard `.conf`, QR codes
-- **Auto · Best Server:** uses the fastest working server and switches by itself when one fails
-- **Connection modes:** System Proxy, TUN (every app, including games), or local SOCKS5/HTTP ports only
-- **Routing:** per website, app, IP, site list or country — VPN, direct, block, or a specific server
-- **Firewall and kill switch** using Windows Firewall
+- **Test all servers at once:** ping, calls (UDP), download and upload of 50 servers in about a minute, while the VPN keeps running. The best ones are measured again alone, so their numbers are exact
+- **Auto · Best Server:** chooses by ping, download, upload or calls, and switches without cutting anything
+- **Nothing gets cut:** another server, a second line or new rules take effect while downloads and calls go on. When your server stops answering, another one of yours stands in until it is back
+- **Double VPN:** through one server into another
+
+**Connection**
+
+- **Modes:** System Proxy, Whole PC (TUN: every app, including games), or local SOCKS5/HTTP ports only
+- **Routing** per website, app, IP, site list or country: VPN, direct, block, or a specific server. Changes work at once, without disconnecting
+- **Internet Boost:** two internet connections at the same time (cable, Wi-Fi, a phone on USB), for speed or as a backup; keeps the ping low while something uploads; finds out what slows you down; a mode for weak internet; tunes the connection to your server by measuring
 - **DNS:** encrypted DNS and popular public DNS servers with a latency test; [DNS lists for single countries](https://v2r9.github.io/v2link/guide.html#dns-lists) can be imported
-- **Tools:** speed test, site test (finds filtered DNS answers and tells you what to change), logs, live connections
-- **Private LAN with friends:** LAN games, shared folders and Remote Desktop over the internet
+
+**Your PC**
+
+- **Firewall that asks:** close the internet for everything and approve each program yourself, for once, for a while or for good. Block apps, addresses, ports, ads, and whole groups of sites; kill switch
+- **Performance:** pause or stop Windows Update, turn off background recording, tips and tracking, repair the network. Every switch remembers what was there before and can be undone
+- **Games:** finds your installed games, boosts the PC while one runs, and shows the ping to game regions around the world with and without the VPN
+- **LAN Party:** a private network for playing LAN games with friends over the internet. No account and no server; invite with a link. Chat, shared folders and Remote Desktop included
+- **Tools:** speed test, a check-up for problems and leaks, which services open, why a site doesn't open, ping and route, devices on your network
 - **Updates itself** from GitHub releases, checked against the published SHA-256
-- Light and dark mode · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> to connect
+- Light and dark mode · <kbd>Ctrl</kbd>+<kbd>K</kbd> to find anything · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> to connect
+
+| | |
+|---|---|
+| ![All servers at once](docs/img/servers.jpg) | ![Internet Boost](docs/img/boost.jpg) |
+| ![A firewall that asks](docs/img/firewall.jpg) | ![LAN Party](docs/img/lan.jpg) |
 
 ## V2Link for Chrome, Edge and Brave
 
@@ -74,4 +93,4 @@ Proxy and VPN clients are legal in most countries, but some places restrict them
 
 ## License
 
-[MIT](LICENSE). Xray-core is licensed under MPL 2.0; Wintun under its own license from wintun.net.
+[MIT](LICENSE). Xray-core is licensed under MPL 2.0; Wintun under its own license from wintun.net. The map uses public-domain borders from [Natural Earth](https://www.naturalearthdata.com), prepared by [world-atlas](https://github.com/topojson/world-atlas) (ISC).

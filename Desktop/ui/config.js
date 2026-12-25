@@ -2,6 +2,11 @@
 (function (root) {
   'use strict';
 
+  // kinds of sites the Firewall page can block; the names are lists inside geosite.dat
+  const BLOCK_LISTS = {
+    adult: ['category-porn'], social: ['category-social-media-!cn'], games: ['category-games'],
+    video: ['youtube', 'netflix', 'twitch', 'tiktok', 'disney', 'primevideo', 'dailymotion', 'vimeo', 'hulu', 'bilibili'],
+  };
   const PRIVATE_V4 = ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', '100.64.0.0/10', '224.0.0.0/4', '255.255.255.255/32'];
   const PRIVATE_V6 = ['::1/128', 'fc00::/7', 'fe80::/10', 'ff00::/8'];
   const TUN_V4 = '172.19.0.1';
@@ -14,7 +19,8 @@
   function dnsAddrs(s, v, remote) {
     if (!v || v === 'system' || v === 'localhost') return ['localhost'];
     const p = root.V2Common && root.V2Common.dnsFind(s, v);
-    if (p) return remote && s.dnsEncrypted !== false && p.doh ? [p.doh] : p.v4.slice(0, 2);
+    // both addresses of a service, also when it is asked with encryption: they are asked side by side, and the first answer counts
+    if (p) return remote && s.dnsEncrypted !== false && p.doh ? [p.doh, ...(p.v4[1] && p.doh.includes('//' + p.v4[0] + '/') ? [p.doh.replace(p.v4[0], p.v4[1])] : [])] : p.v4.slice(0, 2);
     return String(v).split(/[\s,]+/).filter(Boolean).slice(0, 2);
   }
   function parseHosts(text) {
@@ -219,6 +225,8 @@
       // test ports for V2Link itself (speed test, site test, connection test): one always uses the VPN, one never does
       { tag: 'probe-vpn', listen: '127.0.0.1', port: probePort, protocol: 'http', settings: {}, sniffing },
       { tag: 'probe-direct', listen: '127.0.0.1', port: probePort + 1, protocol: 'http', settings: {}, sniffing },
+      // LAN between friends: this PC's second way out, always through the VPN server whatever the rules say
+      { tag: 'mesh-in', listen: '127.0.0.1', port: probePort + 2, protocol: 'socks', settings: { auth: 'noauth', udp: true } },
     ];
     if (tun) {
       const dns = String(s.tunDns || '').split(/[\s,]+/).filter(Boolean);
@@ -248,13 +256,16 @@
       outbounds = []; let firstErr = null;
       pool.forEach((m, i) => { try { outbounds.push(prepareOutbound(m.outbound, 'auto-' + i, s, m, ctx)); } catch (e) { firstErr = firstErr || e; } });
       if (!outbounds.length) throw firstErr || new Error('No servers to choose from');
+    } else if (profile.none) {
+      // no server: V2Link's DNS, block lists, rules, anti-filtering and shared connections, with your own address
+      outbounds = [{ tag: 'proxy', protocol: 'freedom', settings: { domainStrategy: strategy }, streamSettings: { sockopt: s.fragment ? { dialerProxy: 'fragment' } : { tcpNoDelay: true } } }];
     } else outbounds = [prepareOutbound(profile.outbound, 'proxy', s, profile, ctx)];
     const enabledRules = (s.rules || []).filter((r) => r.enabled !== false);
     const extraServers = new Map();
     for (const r of enabledRules) {
       if (r.action !== 'proxy' || !r.serverId || r.serverId === profile.id || extraServers.has(r.serverId)) continue;
       const p = (st.profiles || []).find((x) => x.id === r.serverId);
-      if (p) extraServers.set(r.serverId, 'srv-' + extraServers.size);
+      if (p) extraServers.set(r.serverId, 'srv-' + r.serverId);
     }
     // Voice & games (UDP) can use their own server: Discord voice, game traffic. 'auto' = the server that tests best for UDP
     let udpTarget = null; // { outboundTag } or { balancerTag }
@@ -268,7 +279,7 @@
       } else if (s.udpServer !== profile.id && s.udpServer !== 'auto' && s.udpServer !== 'direct') {
         const up = (st.profiles || []).find((x) => x.id === s.udpServer);
         if (up) {
-          if (!extraServers.has(up.id)) extraServers.set(up.id, 'srv-' + extraServers.size);
+          if (!extraServers.has(up.id)) extraServers.set(up.id, 'srv-' + up.id);
           udpTarget = { outboundTag: extraServers.get(up.id) };
         }
       }
@@ -278,7 +289,7 @@
     outbounds.push({ tag: 'direct', protocol: 'freedom', settings: { domainStrategy: strategy } });
     outbounds.push({ tag: 'block', protocol: 'blackhole' });
     if (tun) outbounds.push({ tag: 'dns-out', protocol: 'dns', settings: { nonIPQuery: 'reject' } });
-    if (opts && opts.lanSocks) outbounds.push({ tag: 'lan', protocol: 'socks', settings: { servers: [{ address: '127.0.0.1', port: Number(opts.lanSocks) }] } });
+    if (opts && opts.lanSocks) outbounds.push({ tag: 'lan', protocol: 'socks', settings: { servers: [{ address: '127.0.0.1', port: Number(opts.lanSocks) }] }, ...(tun && opts.loop ? { streamSettings: { sockopt: { interface: opts.loop } } } : {}) });
     if (s.fragment) {
       outbounds.push({
         tag: 'fragment', protocol: 'freedom',
@@ -291,10 +302,12 @@
     const rules = [];
     const fw = st.firewall || {};
     const dnsTag = 'dns-query';
-    rules.push({ type: 'field', inboundTag: ['probe-vpn'], outboundTag: 'proxy' });
+    rules.push({ type: 'field', inboundTag: ['probe-vpn', 'mesh-in'], outboundTag: 'proxy' });
     rules.push({ type: 'field', inboundTag: ['probe-direct'], outboundTag: 'direct' });
     // TUN: every DNS question from every app is answered by V2Link's DNS (no filtered answers, no leaks)
-    if (tun) rules.push({ type: 'field', inboundTag: ['tun-in'], port: '53', outboundTag: 'dns-out' });
+    // (dnsVpn 'live': they are changed to the VPN while the core runs. Its own lookups would hold on to the old way for as long as
+    // somebody asks, so the questions go to the server they were meant for)
+    if (tun) rules.push({ type: 'field', inboundTag: ['tun-in'], port: '53', outboundTag: opts && opts.dnsVpn === 'live' ? 'proxy' : 'dns-out' });
     // V2Link's server tests (xray-test.exe) measure each server directly, not through this tunnel
     if (tun) rules.push({ type: 'field', inboundTag: ['tun-in'], process: ['xray-test.exe'], outboundTag: 'direct' });
     const blockedIps = (fw.ips || []).filter((x) => x.enabled !== false).flatMap((x) => rangeToCidrs(x.value));
@@ -316,14 +329,22 @@
       return 0;
     });
     let needIp = blockedIps.length > 0;
+    const apps = new Map(), known = new Set(); // which program a connection belongs to is the slowest question there is: ask it once per way, not once per app
     for (const r of sorted) {
       const k = ruleKey(r);
       if (!k) continue;
       const tag = r.action === 'block' ? 'block' : r.action === 'direct' ? 'direct' : (extraServers.get(r.serverId) || 'proxy');
+      if (k[0] === 'process') {
+        const names = k[1].filter((x) => !known.has(x)); names.forEach((x) => known.add(x)); if (!names.length) continue;
+        if (apps.has(tag)) apps.get(tag).process.push(...names); else { const one = { type: 'field', process: names, outboundTag: tag }; apps.set(tag, one); rules.push(one); }
+        continue;
+      }
       rules.push({ type: 'field', [k[0]]: k[1], outboundTag: tag });
       if (k[0] === 'ip') needIp = true;
     }
     if (s.adblock) rules.push({ type: 'field', domain: ['geosite:category-ads-all'], outboundTag: 'block' });
+    const cats = (s.blockCats || []).flatMap((k) => BLOCK_LISTS[k] || []);
+    if (cats.length) rules.push({ type: 'field', domain: cats.map((n) => 'geosite:' + n), outboundTag: 'block' });
     if (s.routing === 'bypass-country' && /^[a-z]{2}$/i.test(s.country || '')) {
       const cc = s.country.toLowerCase();
       const tlds = cc === 'gb' ? ['uk', 'gb'] : [cc];
@@ -332,7 +353,12 @@
       needIp = true;
     }
     if (udpTarget) rules.push({ type: 'field', network: 'udp', ...udpTarget });
+    // Everything else. Without a rule it would go to the first server of the list, and Auto's choice would only count for sites
+    // with a rule of their own. With rules by address the last one asks for an address too: a site's name then reaches it only
+    // after Xray has looked its address up and tried those rules. That also lets the strategy below be the same for every set of
+    // rules; it is the one thing here that a running core can't change.
     if (s.routing === 'selected') rules.push({ type: 'field', network: 'tcp,udp', outboundTag: 'direct' });
+    else rules.push({ type: 'field', ...(needIp ? { ip: ['0.0.0.0/0', '::/0'] } : { network: 'tcp,udp' }), outboundTag: 'proxy' });
 
     // ---- DNS ----
     // Two resolvers: "remote" for sites that use the VPN (through the VPN, so answers are never filtered) and
@@ -361,7 +387,7 @@
       const h = hostOf(a);
       rules.unshift({ type: 'field', inboundTag: [dnsTag], ...(isIpLit(h) ? { ip: [h] } : { domain: ['full:' + h] }), outboundTag: 'direct' });
     }
-    rules.splice(direct.filter((a) => a !== 'localhost').length, 0, { type: 'field', inboundTag: [dnsTag], outboundTag: s.dnsViaVpn !== false ? 'proxy' : 'direct' });
+    rules.splice(direct.filter((a) => a !== 'localhost').length, 0, { type: 'field', inboundTag: [dnsTag], outboundTag: s.dnsViaVpn !== false || (opts && opts.dnsVpn) ? 'proxy' : 'direct' });
     const hosts = Object.assign(parseHosts(s.dnsHosts), ctx.hosts);
     if (pool) for (const r of rules) if (r.outboundTag === 'proxy') { delete r.outboundTag; r.balancerTag = 'best'; }
 
@@ -374,7 +400,8 @@
     const every = s.autoBy === 'ping' || !s.autoBy ? Math.max(1, Number(s.autoEvery) || 1) : 1;
     const apiPort = Number(s.metricsPort || 10813) + 1;
 
-    return {
+    const cfg = {
+      api: { tag: 'api', listen: '127.0.0.1:' + apiPort, services: ['HandlerService', 'RoutingService'] },
       log: { loglevel: s.logLevel || 'warning', access: s.accessLog ? '__ACCESS_LOG__' : 'none', dnsLog: false },
       stats: {},
       metrics: { tag: 'metrics', listen: '127.0.0.1:' + Number(s.metricsPort || 10813) },
@@ -384,16 +411,128 @@
       },
       inbounds,
       outbounds,
-      dns: { tag: dnsTag, ...(Object.keys(hosts).length ? { hosts } : {}), servers, queryStrategy: strategy },
+      // One after the other, a server that doesn't answer costs four seconds for every name. Side by side it costs nothing. And when
+      // nobody answers, the address of yesterday is better than none: it is given at once and looked up again in the background.
+      dns: { tag: dnsTag, ...(Object.keys(hosts).length ? { hosts } : {}), servers, queryStrategy: strategy, enableParallelQuery: true, serveStale: true, serveExpiredTTL: 86400 },
       routing: {
-        domainStrategy: needIp ? 'IPIfNonMatch' : 'AsIs', rules,
+        domainStrategy: 'IPIfNonMatch', rules,
         ...(balancers.length ? { balancers } : {}),
       },
       ...(subjects.length ? {
         observatory: { subjectSelector: subjects, probeUrl: 'https://www.gstatic.com/generate_204', probeInterval: every + 'm', enableConcurrency: true },
-        api: { tag: 'api', listen: '127.0.0.1:' + apiPort, services: ['RoutingService'] },
       } : {}),
     };
+    if (s.hopServer) addHop(cfg, st, s, profile, ctx);
+    if (opts && opts.links) applyLinks(cfg, opts.links);
+    return cfg;
+  }
+
+  // ---- changes while the core runs ----
+  // The core takes new outbounds and new rules through its API. An outbound that changed (another server, another way out) is
+  // added under a new name and the rules are pointed at it: new connections use it, and what runs over the old one goes on
+  // to its end. Nothing is cut. old, next: configs as built, with plain tags; names: plain tag → its name in the running core.
+  const viaOf = (o) => { const dl = xhttpDownload(o); return [o.streamSettings, dl].map((x) => x && x.sockopt && x.sockopt.dialerProxy).filter(Boolean); };
+  function livePlan(old, next, names, gen, force) {
+    const rest = ({ routing, outbounds, dns, ...r }) => JSON.stringify([r, routing.domainStrategy, routing.balancers || null]); // eslint-disable-line no-unused-vars
+    if (!old || !old.api || rest(old) !== rest(next)) return null;
+    const was = new Map(old.outbounds.map((o) => [o.tag, JSON.stringify(o)])), fresh = new Set(next.outbounds.filter((o) => was.get(o.tag) !== JSON.stringify(o) || (force || []).includes(o.tag)).map((o) => o.tag));
+    for (let more = true; more;) { more = false; for (const o of next.outbounds) if (!fresh.has(o.tag) && viaOf(o).some((t) => fresh.has(t))) { fresh.add(o.tag); more = true; } }
+    const gone = old.outbounds.map((o) => o.tag).filter((t) => !next.outbounds.some((o) => o.tag === t));
+    if ([...fresh, ...gone].some((t) => /^(s\.)?(auto|udp)-\d+$/.test(t))) return null; // groups are chosen from by the beginning of their names, and measured from the start
+    const now = { ...names }; for (const t of fresh) now[t] = t + '~' + gen; for (const t of gone) delete now[t];
+    const at = (t) => now[t] || t, add = [];
+    for (const o of next.outbounds) if (fresh.has(o.tag)) {
+      const x = JSON.parse(JSON.stringify(o)); if (!inlineAddress(x, (next.dns && next.dns.hosts) || {})) return null; x.tag = at(o.tag);
+      const dl = xhttpDownload(x); for (const s of [x.streamSettings, dl]) if (s && s.sockopt && s.sockopt.dialerProxy) s.sockopt.dialerProxy = at(s.sockopt.dialerProxy); add.push(x);
+    }
+    const routing = JSON.parse(JSON.stringify(next.routing)); for (const r of routing.rules) if (r.outboundTag) r.outboundTag = at(r.outboundTag);
+    const used = new Set(next.outbounds.map((o) => at(o.tag))), remove = old.outbounds.map((o) => names[o.tag] || o.tag).filter((t) => !used.has(t) && t !== 'proxy'); // the first one stays: the core sends there what no rule could decide
+    return { add, remove, routing, names: now, same: !add.length && !remove.length && JSON.stringify(old.routing) === JSON.stringify(next.routing) };
+  }
+  /** a running core's list of known names can't grow, so a server that is added later gets its address written into it */
+  function inlineAddress(o, hosts) {
+    const fix = (holder, ss) => {
+      const name = holder && holder.address; if (!name || isIpLit(name)) return true; const ip = [].concat(hosts[name] || [])[0]; if (!ip) return !o.streamSettings && o.protocol === 'freedom'; holder.address = ip;
+      // what the core took from the name has to be said now
+      if (ss.security === 'tls') { ss.tlsSettings = ss.tlsSettings || {}; if (!ss.tlsSettings.serverName) ss.tlsSettings.serverName = name; }
+      const sni = (ss.tlsSettings && ss.tlsSettings.serverName) || (ss.realitySettings && ss.realitySettings.serverName), own = { ws: 'wsSettings', httpupgrade: 'httpupgradeSettings', xhttp: 'xhttpSettings', splithttp: 'splithttpSettings' }[ss.network];
+      if (own && !(own.includes('http') && !own.includes('upgrade') && sni)) { const c = (ss[own] = ss[own] || {}); if (!c.host && !(c.headers && (c.headers.Host || c.headers.host))) c.host = name; }
+      if (ss.network === 'grpc') { ss.grpcSettings = ss.grpcSettings || {}; if (!ss.grpcSettings.authority) ss.grpcSettings.authority = sni || name; }
+      if (ss.sockopt) delete ss.sockopt.domainStrategy; return true;
+    };
+    const st = o.settings || {}, dl = xhttpDownload(o); if (o.protocol === 'freedom' || o.protocol === 'blackhole' || o.protocol === 'dns' || o.protocol === 'wireguard') return true;
+    return fix((st.vnext && st.vnext[0]) || (st.servers && st.servers[0]) || st, o.streamSettings || {}) && (!dl || fix(dl, dl));
+  }
+
+  // ---- double VPN ----
+  // Every connection to the VPN server is made from inside a first server: that one sees who you are, the second one sees
+  // what you open, and neither sees both. Servers that talk UDP themselves can't be reached this way.
+  const overUdp = (o) => ['hysteria', 'hysteria2', 'wireguard'].includes(o.protocol) || (o.streamSettings && o.streamSettings.network === 'kcp');
+  function addHop(cfg, st, s, profile, ctx) {
+    const hop = (st.profiles || []).find((x) => x.id === s.hopServer);
+    if (!hop || hop.id === profile.id || profile.none) return;
+    const via = (o) => {
+      o.streamSettings = o.streamSettings || {};
+      o.streamSettings.sockopt = Object.assign({}, o.streamSettings.sockopt, { dialerProxy: 'hop' });
+      const dl = xhttpDownload(o); if (dl) dl.sockopt = Object.assign({}, dl.sockopt, { dialerProxy: 'hop' });
+    };
+    let n = 0;
+    for (const o of cfg.outbounds) if (/^(proxy|auto-\d+)$/.test(o.tag) && !overUdp(o)) { via(o); n++; }
+    if (!n) throw new Error('Double VPN does not work with this server: it uses UDP. Choose another server, or turn Double VPN off.');
+    cfg.outbounds.push(prepareOutbound(hop.outbound, 'hop', { ...s, mux: false }, hop, ctx));
+    if (Object.keys(ctx.hosts).length) cfg.dns.hosts = Object.assign({}, cfg.dns.hosts, ctx.hosts);
+  }
+
+  // ---- several internet connections ----
+  // L: { port, pass, both } of V2Link's own dialer (Road.cs). Every connection to a VPN server goes through it, so it can choose
+  // the network card, try the other one when the first doesn't answer, and keep the ping low. The user name tells it what the
+  // connection is for: v = through the VPN, u = only uploads, s = steady (calls, games, DNS), d = without the VPN, t = a server test.
+  // While TUN is on Xray ties its connections to a real card, and from there this PC itself can't be reached; "loop" is Windows' own card.
+  const roads = (L, kinds = 'vusd') => [...kinds].map((k) => ({ tag: 'road-' + k, protocol: 'socks', settings: { servers: [{ address: '127.0.0.1', port: L.port, users: [{ user: k, pass: L.pass }] }] }, ...(L.loop ? { streamSettings: { sockopt: { interface: L.loop } } } : {}) }));
+  // Answers that stream for minutes over one connection, and remote sessions: a line that stumbles would end them, so with two
+  // lines they prefer the steadier one, like calls and games (Road.cs lets the next one use the other when it is healthy too).
+  const STEADY = [{ domain: ['anthropic.com', 'claude.ai', 'claude.com', 'claudeusercontent.com', 'openai.com', 'chatgpt.com', 'cursor.sh', 'githubcopilot.com', 'generativelanguage.googleapis.com'].map((d) => 'domain:' + d) }, { port: '22,3389' }];
+  function applyLinks(cfg, L) {
+    const via = (o, k) => {
+      const dl = xhttpDownload(o), sk = o.streamSettings && o.streamSettings.sockopt;
+      if (sk && sk.dialerProxy) { if (dl && !(dl.sockopt && dl.sockopt.dialerProxy)) dl.sockopt = Object.assign({}, dl.sockopt, { dialerProxy: 'road-' + k }); return; } // goes through "fragment" or "hop", and those use the dialer
+      o.streamSettings = o.streamSettings || {};
+      o.streamSettings.sockopt = Object.assign({}, sk, { dialerProxy: 'road-' + (dl && k === 'v' ? 'u' : k) });
+      if (dl) dl.sockopt = Object.assign({}, dl.sockopt, { dialerProxy: 'road-' + k });
+    };
+    // Many streams inside one connection would all go over the line that connection happens to use. With two lines they are
+    // spread over several connections, and the dialer gives each line its part. Settings from the server's own link stay.
+    const spread = (o, n) => {
+      const ss = o.streamSettings || {}, dl = xhttpDownload(o);
+      for (const x of [ss.network === 'xhttp' ? ss.xhttpSettings : null, dl && dl.xhttpSettings]) if (x && x.extra && x.extra.xmux && x.extra.xmux.maxConcurrency === XMUX.maxConcurrency) { const { maxConcurrency, ...rest } = x.extra.xmux; x.extra = { ...x.extra, xmux: { maxConnections: n, ...rest } }; } // eslint-disable-line no-unused-vars
+      if (o.mux && o.mux.enabled) o.mux = { ...o.mux, concurrency: Math.min(2, o.mux.concurrency || 2) };
+    };
+    const main = (o) => /^(proxy|auto-\d+)$/.test(o.tag), calls = [];
+    for (const o of cfg.outbounds) {
+      if (['blackhole', 'dns', 'loopback'].includes(o.protocol) || o.tag === 'lan') continue;
+      if (overUdp(o)) { if (L.card) { o.streamSettings = o.streamSettings || {}; o.streamSettings.sockopt = Object.assign({}, o.streamSettings.sockopt, { interface: L.card }); } continue; }
+      if (L.both && main(o)) { const t = JSON.parse(JSON.stringify(o)); t.tag = 's.' + t.tag; via(t, 's'); calls.push(t); spread(o, 8); spread(t, 4); }
+      via(o, o.tag === 'direct' ? 'd' : /^(srv|udp)-/.test(o.tag) ? 's' : 'v');
+    }
+    // Name lookups that don't use the VPN are asked by the core itself. While "Prevent DNS leaks" is on, Windows lets no other
+    // program ask, V2Link's dialer neither: sent through it, not a single name would be found.
+    const ask = cfg.routing.rules.filter((r) => (r.inboundTag || []).includes(cfg.dns.tag) && r.outboundTag === 'direct');
+    if (ask.length) { cfg.outbounds.push({ tag: 'dns-way', protocol: 'freedom', settings: { ...(cfg.outbounds.find((o) => o.tag === 'direct') || {}).settings } }); ask.forEach((r) => { r.outboundTag = 'dns-way'; }); }
+    // while downloads are shared, calls, games, DNS and V2Link's own tests keep to the steadier card
+    if (calls.length) {
+      const R = cfg.routing, pool = (R.balancers || []).find((x) => x.tag === 'best'), own = new Set(['probe-vpn', 'mesh-in', cfg.dns.tag]), rules = [], to = pool ? { balancerTag: 's.best' } : { outboundTag: 's.proxy' };
+      if (pool) R.balancers.push({ ...pool, tag: 's.best', selector: ['s.auto-'], fallbackTag: 's.' + pool.fallbackTag });
+      for (const r of R.rules) {
+        const { outboundTag, balancerTag, ...m } = r;
+        if (outboundTag === 'proxy' || balancerTag === 'best') { const rest = m.ip && m.ip.length === 2 && m.ip[0] === '0.0.0.0/0' ? { type: 'field' } : m; if (!rest.inboundTag && !rest.domain && !rest.ip) for (const x of STEADY) rules.push({ ...rest, ...x, ...to }); }
+        if ((outboundTag === 'proxy' || balancerTag === 'best') && m.network !== 'tcp') { if ((m.inboundTag || []).some((t) => own.has(t))) { rules.push({ ...m, ...to }); continue; } rules.push({ ...m, network: 'udp', ...to }); }
+        rules.push(r);
+      }
+      rules.push({ type: 'field', network: 'udp', ...to });
+      R.rules = rules; cfg.outbounds.push(...calls);
+      if (cfg.observatory) cfg.observatory.subjectSelector = [...cfg.observatory.subjectSelector, 's.auto-'];
+    }
+    cfg.outbounds.push(...roads(L));
   }
 
   // Server tests: one HTTP port (speed, ping) and one SOCKS port (UDP) per server, each going straight to its server.
@@ -403,13 +542,12 @@
     const ctx = { hosts: {}, aliasN: 0, hostIps: (opts && opts.hostIps) || {}, pins: (opts && opts.pins) || {} };
     const inbounds = [], outbounds = [], rules = [], ports = [];
     list.forEach((p, i) => {
-      const http = base + i * 2, socks = http + 1;
+      const socks = base + i;
       try {
         outbounds.push(prepareOutbound(p.outbound, 'b-' + i, s, p, ctx));
-        inbounds.push({ tag: 'bh-' + i, listen: '127.0.0.1', port: http, protocol: 'http', settings: {} });
         inbounds.push({ tag: 'bs-' + i, listen: '127.0.0.1', port: socks, protocol: 'socks', settings: { auth: 'noauth', udp: true } });
-        rules.push({ type: 'field', inboundTag: ['bh-' + i, 'bs-' + i], outboundTag: 'b-' + i });
-        ports.push({ id: p.id, http, socks });
+        rules.push({ type: 'field', inboundTag: ['bs-' + i], outboundTag: 'b-' + i });
+        ports.push({ id: p.id, socks });
       } catch (e) { ports.push({ id: p.id, error: e.message }); }
     });
     if (s.fragment) {
@@ -420,6 +558,7 @@
       });
     }
     outbounds.push({ tag: 'direct', protocol: 'freedom' });
+    if (opts && opts.links) testRoad(outbounds, opts.links);
     return {
       ports,
       config: {
@@ -429,6 +568,30 @@
         routing: { domainStrategy: 'AsIs', rules },
       },
     };
+  }
+
+  /** tests use the steady connection too, not whatever Windows would pick */
+  function testRoad(outbounds, L) {
+    const put = (x) => { x.sockopt = Object.assign({}, x.sockopt, { dialerProxy: 'road-t' }); };
+    for (const o of outbounds) {
+      if (overUdp(o) || o.protocol === 'blackhole') continue;
+      const so = o.streamSettings && o.streamSettings.sockopt; if (!(so && so.dialerProxy)) put(o.streamSettings = o.streamSettings || {});
+      const dl = xhttpDownload(o); if (dl && !(dl.sockopt && dl.sockopt.dialerProxy)) put(dl);
+    }
+    outbounds.push(...roads(L, 't'));
+  }
+
+  // The same server with different settings side by side, to find out which suit this line. sets: changes to the settings.
+  function buildTuneConfig(st, profile, sets, base, opts) {
+    const ctx = { hosts: {}, aliasN: 0, hostIps: (opts && opts.hostIps) || {}, pins: (opts && opts.pins) || {} }, inbounds = [], outbounds = [], rules = [], ports = [];
+    sets.forEach((set, i) => {
+      const o = prepareOutbound(profile.outbound, 't-' + i, { ...st.settings, ...set }, Object.keys(set).length ? { ...profile, noMux: false } : profile, ctx);
+      outbounds.push(o); inbounds.push({ tag: 'ti-' + i, listen: '127.0.0.1', port: base + i, protocol: 'http', settings: {} }); rules.push({ type: 'field', inboundTag: ['ti-' + i], outboundTag: 't-' + i }); ports.push({ http: base + i });
+    });
+    const s = st.settings;
+    if (s.fragment) outbounds.push({ tag: 'fragment', protocol: 'freedom', settings: { fragment: { packets: s.fragPackets || 'tlshello', length: s.fragLength || '100-200', interval: s.fragInterval || '10-20' } }, streamSettings: { sockopt: { tcpNoDelay: true } } });
+    if (opts && opts.links) testRoad(outbounds, opts.links);
+    return { ports, config: { log: { loglevel: 'warning', access: 'none' }, inbounds, outbounds, dns: { ...(Object.keys(ctx.hosts).length ? { hosts: ctx.hosts } : {}), servers: ['localhost'] }, routing: { domainStrategy: 'AsIs', rules } } };
   }
 
   function bypassList() {
@@ -450,5 +613,5 @@
     return [...out].filter((h) => !isIpLit(h) && !/\.lan$/.test(h));
   }
 
-  root.V2Config = { buildConfig, buildBenchConfig, bypassList, rangeToCidrs, pinKey, muxEligible, muxActive, plainVlessAddress, serverHosts, parseHosts, dnsAddrs, TUN_V4, TUN_V6 };
+  root.V2Config = { livePlan, buildConfig, buildBenchConfig, buildTuneConfig, bypassList, rangeToCidrs, pinKey, muxEligible, muxActive, plainVlessAddress, serverHosts, parseHosts, dnsAddrs, TUN_V4, TUN_V6 };
 })(typeof self !== 'undefined' ? self : globalThis);

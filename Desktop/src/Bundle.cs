@@ -87,6 +87,7 @@ namespace V2Link
         /// <summary>Keeps the Start menu shortcut pointing at this exe (also after the exe is moved).</summary>
         public static void EnsureStartMenu()
         {
+            if (Paths.Alone) return;
             try
             {
                 if (LinkTarget(StartMenuLink) != Paths.ExePath) MakeLink(StartMenuLink);
@@ -99,6 +100,7 @@ namespace V2Link
 
         public static void SetDesktopLink(bool on)
         {
+            if (Paths.Alone) return;
             if (on) MakeLink(DesktopLink);
             else if (File.Exists(DesktopLink)) File.Delete(DesktopLink);
         }

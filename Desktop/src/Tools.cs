@@ -76,7 +76,8 @@ namespace V2Link
             return b[0] == 10 || b[0] == 127 || (b[0] == 192 && b[1] == 168) || (b[0] == 172 && b[1] >= 16 && b[1] < 32) || b[0] == 0;
         }
 
-        static async Task<byte[]> QueryUdp(string server, byte[] q, int timeout)
+        /// <summary>card: straight out of the network card, past a VPN that may be on.</summary>
+        static async Task<byte[]> QueryUdp(string server, byte[] q, int timeout, bool card = false)
         {
             var host = server; int port = 53;
             var m = System.Text.RegularExpressions.Regex.Match(server, @"^(?:udp://)?\[?([^\]]+?)\]?(?::(\d+))?$");
@@ -84,6 +85,7 @@ namespace V2Link
             if (!IPAddress.TryParse(host, out var ip)) throw new Exception("Not an IP address");
             using (var u = new UdpClient(ip.AddressFamily))
             {
+                if (card) Links.Pin(u.Client, Links.MainIndex());
                 u.Connect(ip, port);
                 for (int attempt = 0; attempt < 2; attempt++)
                 {
@@ -135,7 +137,7 @@ namespace V2Link
                         d["ms"] = (int)sw.ElapsedMilliseconds; d["ips"] = list.ToArray(); d["fake"] = list.Any(IsFake);
                         res[id] = d; return;
                     }
-                    else ans = await QueryUdp(addr, q, timeout);
+                    else ans = await QueryUdp(addr, q, timeout, s.Bool("card"));
                     d["ms"] = (int)sw.ElapsedMilliseconds;
                     var ips = ParseAnswer(ans, out int rcode);
                     d["ips"] = ips.ToArray();
@@ -238,7 +240,14 @@ namespace V2Link
 
         public static void Stop() { try { _cts?.Cancel(); } catch { } }
 
-        /// <summary>kind: ping | down | up. Reports progress through report(mbps, fraction).</summary>
+        // what uploads send: random, so nothing on the way can compress it; one block for all tests, however many run together
+        static readonly Lazy<byte[]> Noise = new Lazy<byte[]>(() => { var b = new byte[8 * 1024 * 1024]; new Random().NextBytes(b); return b; });
+        // where downloads come from; the later ones are for when the first turns a server's address away ("too many requests")
+        static readonly string[] Sources = { "https://speed.cloudflare.com/__down?bytes=50000000", "https://cachefly.cachefly.net/50mb.test", "https://fsn1-speed.hetzner.com/100MB.bin", "https://proof.ovh.net/files/100Mb.dat" };
+
+        /// <summary>
+        /// kind: ping | down | up. Reports progress through report(mbps, fraction).
+        /// </summary>
         public static async Task<Dictionary<string, object>> Speed(string kind, int proxyPort, int seconds, Action<Dictionary<string, object>> report, CancellationTokenSource own = null)
         {
             // server tests bring their own cancel token, so they don't stop (or get stopped by) the Tools speed test
@@ -254,7 +263,7 @@ namespace V2Link
                     var times = new List<double>();
                     for (int i = 0; i < 8 && !cts.IsCancellationRequested; i++)
                     {
-                        if (i >= 2 && times.Count == 0) break; // a server that answered nothing twice is down: don't wait for six more
+                        if (i >= 2 && times.Count == 0) break; // a server that answered nothing twice is down: don't wait for the others
                         var sw = Stopwatch.StartNew();
                         try
                         {
@@ -279,24 +288,25 @@ namespace V2Link
                 var start = Stopwatch.StartNew();
                 var deadline = TimeSpan.FromSeconds(seconds);
                 string error = null;
-                const int Streams = 4;
+                int src = 0;
                 // upload: .NET sends a request body only after buffering it, so bytes count when each request completes;
                 // request sizes grow while they finish quickly, so slow and fast links both get many samples
-                var upData = new byte[8 * 1024 * 1024];
-                new Random().NextBytes(upData);
+                var upData = Noise.Value;
                 long upDoneAt = 0; // ms of the last completed upload
-                var workers = Enumerable.Range(0, Streams).Select(async w =>
+                var workers = Enumerable.Range(0, 4).Select(async w =>
                 {
                     var buf = new byte[64 * 1024];
-                    int upSize = 256 * 1024;
+                    int upSize = 64 * 1024; // grows with every piece that is through quickly
                     while (start.Elapsed < deadline && !cts.IsCancellationRequested)
                     {
                         try
                         {
                             if (kind == "down")
                             {
-                                using (var r = await c.GetAsync("https://speed.cloudflare.com/__down?bytes=50000000", HttpCompletionOption.ResponseHeadersRead, cts.Token))
+                                int at = src;
+                                using (var r = await c.GetAsync(Sources[at], HttpCompletionOption.ResponseHeadersRead, cts.Token))
                                 {
+                                    if (!r.IsSuccessStatusCode) Interlocked.CompareExchange(ref src, (at + 1) % Sources.Length, at);
                                     r.EnsureSuccessStatusCode();
                                     using (var s = await r.Content.ReadAsStreamAsync())
                                     {
@@ -313,7 +323,8 @@ namespace V2Link
                                 using (var r = await c.PostAsync("https://speed.cloudflare.com/__up", content, cts.Token)) r.EnsureSuccessStatusCode();
                                 Interlocked.Add(ref total, upSize);
                                 Interlocked.Exchange(ref upDoneAt, (long)start.Elapsed.TotalMilliseconds);
-                                if ((start.Elapsed - t0).TotalSeconds < 1.5) upSize = Math.Min(upSize * 2, upData.Length);
+                                var took = (start.Elapsed - t0).TotalSeconds;
+                                if (took < 1.5) upSize = Math.Min(upSize * (took < 0.6 ? 4 : 2), upData.Length);
                             }
                         }
                         catch (Exception e) when (!cts.IsCancellationRequested && start.Elapsed < deadline)
@@ -352,6 +363,28 @@ namespace V2Link
                 else result = samples.Count >= 4 ? samples.Skip(samples.Count / 2).Average() : all * 8 / start.Elapsed.TotalSeconds / 1e6;
                 return new Dictionary<string, object> { ["mbps"] = Math.Round(result, 2), ["peak"] = Math.Round(peak, 2), ["bytes"] = all, ["seconds"] = Math.Round(start.Elapsed.TotalSeconds, 1) };
             }
+        }
+
+        /// <summary>
+        /// The first port of a free block: every port of it can be opened right now. The usual place is tried first; other programs,
+        /// a second V2Link and ranges Windows keeps for itself (Hyper-V) can be in the way.
+        /// </summary>
+        public static int FreePorts(int count, int from)
+        {
+            foreach (var b in new[] { from, from + 1000, 20840, 23840, 28840, 33840, 38840, 43840 })
+            {
+                var open = new List<TcpListener>();
+                try
+                {
+                    var used = new HashSet<int>(System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(e => e.Port));
+                    if (Enumerable.Range(b, count).Any(used.Contains)) continue;
+                    for (int i = 0; i < count; i++) { var l = new TcpListener(IPAddress.Loopback, b + i); l.Start(); open.Add(l); }
+                    return b;
+                }
+                catch (SocketException) { }
+                finally { foreach (var l in open) try { l.Stop(); } catch { } }
+            }
+            throw new Exception("No free ports for the test");
         }
 
         /// <summary>One HTTP(S) request: status, time and what went wrong (reset, timeout, certificate…).</summary>

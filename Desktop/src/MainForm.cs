@@ -21,12 +21,15 @@ namespace V2Link
 {
     sealed class MainForm : Form
     {
-        const string Host = "https://v2link.app/";
-        public const string PipeName = "V2Link.Desktop.Pipe";
+        public static readonly string PipeName = "V2Link.Desktop.Pipe" + Paths.Suffix;
 
         readonly WebView2 _web;
         readonly NotifyIcon _tray;
         readonly Bridge _bridge;
+        readonly UiHost _host;
+        CoreWebView2Environment _env;
+        bool _dev, _dark;
+        AskForm _ask;
         readonly Icon _iconOff, _iconOn;
         readonly bool _startHidden;
         bool _firstShow = true, _quitting, _closeToTray = true, _minToTray = true, _ready, _connected;
@@ -55,6 +58,7 @@ namespace V2Link
 
             _web = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = BackColor };
             Controls.Add(_web);
+            _host = new UiHost(this, _web, _bridge, _uiDir);
 
             _tray = new NotifyIcon { Icon = _iconOff, Text = "V2Link — Not connected", Visible = true };
             _tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ToggleWindow(); };
@@ -63,6 +67,12 @@ namespace V2Link
 
             Core.I.Crashed += err => Emit("core-exit", new Dictionary<string, object> { ["error"] = err });
             LanCore.I.Crashed += err => Emit("lan-exit", new Dictionary<string, object> { ["error"] = err });
+            Guard.Changed += () => { Emit("guard", null); if (_ask != null) UI(() => { _ask.Refresh_(); return true; }); };
+            Guard.Asked += () => { if (Guard.Popup) UI(() => { ShowAsk(); return true; }); else Notify("App approval", "A program is waiting for your answer."); };
+            Mesh.Event += (evt, data) => Emit(evt, data);
+            Games.Changed += (id, name, on) => { Mesh.Playing(on ? name : ""); };
+            Games.Changed += (id, name, on) => Emit("game", new Dictionary<string, object> { ["id"] = id, ["name"] = name, ["on"] = on });
+            Boost.Changed += on => Emit("boost", Boost.State());
             SystemEvents.SessionEnding += (s, e) => { try { Core.I.Stop(); } catch { } try { LanCore.I.Stop(); } catch { } };
             SystemEvents.PowerModeChanged += (s, e) => { if (e.Mode == PowerModes.Resume) Emit("resume", null); };
 
@@ -72,6 +82,12 @@ namespace V2Link
             if (_startHidden) Task.Run(async () => { await Task.Delay(50); UI(() => { if (!_ready) { var t = InitWeb(); } return true; }); });
             StartPipeServer();
             SetDark(dark);
+            Guard.Init();
+            Links.Watch.Changed += () => Emit("links", null);
+            Task.Run(() => Links.Watch.Listen());
+            Core.ForgetSites(); // left behind when the PC was switched off while connected
+            Road.Changed += () => Emit("links", null);
+            Task.Run(() => { Boost.Recover(); WeakMode.Recover(); Tweaks.Reapply(); DataUse.Start(); });
         }
 
         static Icon LoadIcon(string name)
@@ -93,28 +109,9 @@ namespace V2Link
                 var opts = new CoreWebView2EnvironmentOptions(browserArgs);
                 var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Paths.DataDir, "webview"), opts);
                 await _web.EnsureCoreWebView2Async(env);
-                var w = _web.CoreWebView2;
-                bool dev = StartArgs.Contains("--dev") || _uiDir != null;
-                w.Settings.AreDevToolsEnabled = dev;
-                w.Settings.AreDefaultContextMenusEnabled = dev;
-                w.Settings.IsStatusBarEnabled = false;
-                w.Settings.IsZoomControlEnabled = false;
-                w.Settings.AreBrowserAcceleratorKeysEnabled = dev;
-                w.Settings.IsPasswordAutosaveEnabled = false;
-                w.Settings.IsGeneralAutofillEnabled = false;
-                w.AddWebResourceRequestedFilter(Host + "*", CoreWebView2WebResourceContext.All);
-                w.WebResourceRequested += OnResource;
-                w.WebMessageReceived += OnMessage;
-                w.NewWindowRequested += (s, e) =>
-                {
-                    e.Handled = true;
-                    if (e.Uri.StartsWith("http")) Process.Start(new ProcessStartInfo(e.Uri) { UseShellExecute = true });
-                };
-                w.NavigationStarting += (s, e) =>
-                {
-                    if (!e.Uri.StartsWith(Host)) { e.Cancel = true; if (e.Uri.StartsWith("http")) Process.Start(new ProcessStartInfo(e.Uri) { UseShellExecute = true }); }
-                };
-                w.Navigate(Host + "index.html");
+                _env = env;
+                _dev = StartArgs.Contains("--dev") || _uiDir != null;
+                _host.Open("index.html", _dev);
                 _ready = true;
             }
             catch (Exception ex)
@@ -128,58 +125,8 @@ namespace V2Link
             }
         }
 
-        // ---------- serve the UI from embedded resources ----------
-        void OnResource(object sender, CoreWebView2WebResourceRequestedEventArgs e)
-        {
-            var path = new Uri(e.Request.Uri).AbsolutePath.TrimStart('/');
-            if (path.Length == 0) path = "index.html";
-            Stream data = null;
-            if (_uiDir != null)
-            {
-                var f = Path.Combine(_uiDir, path.Replace('/', '\\'));
-                if (File.Exists(f)) data = new MemoryStream(File.ReadAllBytes(f));
-            }
-            else data = Assembly.GetExecutingAssembly().GetManifestResourceStream("ui/" + path);
-            var env = _web.CoreWebView2.Environment;
-            if (data == null) { e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", ""); return; }
-            var ext = Path.GetExtension(path).ToLowerInvariant();
-            string type = ext == ".html" ? "text/html; charset=utf-8" : ext == ".css" ? "text/css; charset=utf-8" : ext == ".js" ? "text/javascript; charset=utf-8"
-                : ext == ".svg" ? "image/svg+xml" : ext == ".png" ? "image/png" : ext == ".json" ? "application/json" : "application/octet-stream";
-            e.Response = env.CreateWebResourceResponse(data, 200, "OK", $"Content-Type: {type}\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'self' https://v2link.app; img-src 'self' data: https://v2link.app; style-src 'self' 'unsafe-inline' https://v2link.app; script-src 'self' https://v2link.app; connect-src 'none'");
-        }
-
         // ---------- JS bridge ----------
-        async void OnMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
-        {
-            Dictionary<string, object> msg;
-            try { msg = Json.Obj(e.WebMessageAsJson); } catch { return; }
-            if (msg == null) return;
-            var id = msg.Str("id");
-            var cmd = msg.Str("cmd");
-            var reply = new Dictionary<string, object> { ["id"] = id };
-            try
-            {
-                reply["result"] = await _bridge.Handle(cmd, msg.Dict("args") ?? new Dictionary<string, object>());
-                reply["ok"] = true;
-            }
-            catch (Exception ex)
-            {
-                var inner = ex is AggregateException ag && ag.InnerException != null ? ag.InnerException : ex;
-                if (inner is System.Net.Http.HttpRequestException && inner.InnerException != null) inner = inner.InnerException;
-                reply["ok"] = false;
-                reply["error"] = inner.Message;
-                if (cmd != "realtest" && cmd != "fetch") Log.Write($"[{cmd}] {inner.GetType().Name}: {inner.Message}");
-            }
-            Post(reply);
-        }
-
-        void Post(object o)
-        {
-            var json = Json.Stringify(o);
-            UI(() => { try { _web.CoreWebView2?.PostWebMessageAsJson(json); } catch { } return true; });
-        }
-
-        public void Emit(string evt, object data) => Post(new Dictionary<string, object> { ["event"] = evt, ["data"] = data });
+        public void Emit(string evt, object data) => _host.Emit(evt, data);
 
         public T UI<T>(Func<T> f)
         {
@@ -264,8 +211,27 @@ namespace V2Link
             base.OnFormClosing(e);
         }
 
+        /// <summary>Opens the small question window near the clock.</summary>
+        async void ShowAsk()
+        {
+            if (_env == null) return;
+            try
+            {
+                if (_ask == null) { _ask = new AskForm(_bridge, _uiDir); _ask.SetDark(_dark); await _ask.Open(_env, _dev); }
+                else _ask.Refresh_();
+            }
+            catch (Exception e) { Log.Error("Ask", e); }
+        }
+
+        /// <summary>The question window reports its height (0: nothing left to ask).</summary>
+        public void AskSize(int height) => UI(() => { if (height > 0) _ask?.Ask(height); else _ask?.Done(); return true; });
+
         void Cleanup()
         {
+            Guard.Stop();
+            try { Boost.Off(); } catch { }
+            try { WeakMode.Stop(); Road.Stop(); DataUse.Stop(); } catch { }
+            try { Mesh.Stop(); } catch { }
             try { Core.I.Stop(); } catch { }
             try { LanCore.I.Stop(); } catch { }
             try { if (Firewall.KillSwitchOn && Sys.IsAdmin) Firewall.KillSwitch(false, new List<string>(), false, false, null); } catch { }
@@ -394,6 +360,8 @@ namespace V2Link
 
         public void SetDark(bool dark)
         {
+            _dark = dark;
+            _ask?.SetDark(dark);
             BackColor = dark ? Color.Black : Color.FromArgb(242, 242, 247);
             if (_web != null) _web.DefaultBackgroundColor = BackColor;
             try
@@ -479,6 +447,7 @@ namespace V2Link
         const int HotkeyId = 0x5632;
         public bool SetHotkey(bool on)
         {
+            if (Paths.Alone) return false;
             UnregisterHotKey(Handle, HotkeyId);
             return !on || RegisterHotKey(Handle, HotkeyId, 0x0001 | 0x0002 | 0x4000, (uint)Keys.V); // Alt + Ctrl, no repeat
         }

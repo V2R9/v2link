@@ -55,8 +55,7 @@ namespace V2Link
                 case "xrayLog": return Log.Tail(Core.ErrorLog, a.Int("lines", 300));
                 case "appLog": return Log.Tail(Log.File, a.Int("lines", 300));
                 case "clearLogs":
-                    foreach (var f in new[] { Core.ErrorLog, Log.File }) try { File.WriteAllText(f, ""); } catch { }
-                    try { File.WriteAllText(Core.AccessLog, ""); _accessOffset = 0; } catch { }
+                    foreach (var f in new[] { Core.ErrorLog, Log.File, Core.AccessLog }) Core.Empty(f); _accessOffset = 0;
                     return true;
                 case "access": return ReadAccess();
 
@@ -108,8 +107,13 @@ namespace V2Link
                 case "benchStop": await Task.Run(() => Bench.I.Stop()); return true;
                 case "benchSpeed":
                     return await NetTest.Speed(a.Str("kind", "down"), a.Int("port"), a.Int("seconds", 4), null, Bench.I.Cts);
+                case "benchCrowd": return await Bench.I.Together(a.List("list").OfType<Dictionary<string, object>>().ToList(), a.Strings("kinds"), a.Int("at"));
+                case "benchAlone": return await Bench.I.Alone(a.Str("id"), a.Int("socks"), a.Strings("kinds"), Convert.ToDouble(a["seconds"], System.Globalization.CultureInfo.InvariantCulture), a.Int("usual"), a.Int("next"));
+                case "benchLive": return Bench.I.Live();
+                case "benchPorts": return await Task.Run(() => NetTest.FreePorts(a.Int("count"), a.Int("from")));
                 case "udpPing":
                     return await Bench.UdpPing(a.Int("port"), a.Str("target", "1.1.1.1"), a.Int("count", 12), a.Int("timeout", 1500), Bench.I.Cts.Token);
+                case "reroute": await Task.Run(() => Core.I.Reroute(a.Int("apiPort"), a.Str("routing"), a.Str("add"), a.Strings("remove"))); return true;
                 case "balancer":
                     return await Task.Run(() => Bench.Override(a.Int("apiPort"), a.Str("balancer", "best"), a.Str("target", "")));
 
@@ -147,6 +151,7 @@ namespace V2Link
                     {
                         var p = a.Str("path");
                         if (File.Exists(p)) Process.Start("explorer.exe", $"/select,\"{p}\"");
+                        else if (Directory.Exists(p)) Process.Start("explorer.exe", $"\"{p}\"");
                         return true;
                     }
 
@@ -158,6 +163,85 @@ namespace V2Link
                 case "killSwitch":
                     await Task.Run(() => Firewall.KillSwitch(a.Bool("on"), a.Strings("apps"), a.Bool("lan", true), a.Bool("dns", true), a.Strings("tun")));
                     return Firewall.KillSwitchOn;
+
+                // ---------- app approval ----------
+                case "guardGet": return await Task.Run(() => Guard.Get());
+                case "guardSet": return await Task.Run(() => Guard.Set(a));
+                case "guardRule": return await Task.Run(() => Guard.Decide(a.Str("path"), a.Str("action", "allow"), a.Int("minutes")));
+                case "guardMute": Guard.Mute(a.Str("path"), a.Int("minutes", 60)); return true;
+                case "guardOnline": return await Task.Run(() => Guard.CurrentApps());
+                case "guardAllowOnline": return await Task.Run(() => Guard.AllowCurrent());
+                case "guardLog": return Guard.History();
+                case "guardClear": Guard.ClearHistory(); return true;
+                case "askList": return Guard.WaitList(true);
+                case "askDetails": return await Task.Run(() => Guard.Details(a.Str("path")));
+                case "askSize": _form.AskSize(a.Int("h")); return true;
+
+                // ---------- performance ----------
+                case "perfGet": return await Task.Run(() => Tweaks.Get());
+                case "perfSet": return await Task.Run(() => Tweaks.Set(a.Str("id"), a.Bool("on")));
+                case "perfUpdate": return await Task.Run(() => Tweaks.SetUpdate(a.Str("mode"), a.Int("days")));
+                case "perfRecommended": return await Task.Run(() => Tweaks.UseRecommended());
+                case "perfUndo": return await Task.Run(() => Tweaks.UndoAll());
+                case "powerSet": Power.Active = new Guid(a.Str("id")); return Power.List();
+                case "startupList": return await Task.Run(() => Startup.List());
+                case "startupSet": return await Task.Run(() => Startup.Set(a.Str("scope"), a.Str("name"), a.Bool("on")));
+                case "repair": return await Task.Run(() => Tweaks.Repair(a.Str("what")));
+
+                // ---------- LAN between friends ----------
+                case "meshSet": return await Task.Run(() => Mesh.Set(a));
+                case "meshGet": return Mesh.State();
+                case "meshView": Mesh.View(a.Bool("on")); return true;
+                case "meshChat": return Mesh.Chat(a.Str("net"), a.Str("to"), a.Str("text"));
+                case "meshChatLog": return Mesh.ChatLog(a.Str("net"));
+                case "meshChatClear": Mesh.ChatClear(a.Str("net")); return true;
+                case "meshFiles": return Mesh.Transfers();
+                case "meshSend": return await Task.Run(() => Mesh.Offer(a.Str("net"), a.Str("to"), a.Str("path")));
+                case "meshOpen":
+                    {
+                        if (!System.Net.IPAddress.TryParse(a.Str("ip"), out var ip) || !ip.ToString().StartsWith("10.66.")) throw new Exception("This is not a LAN Party address.");
+                        if (a.Str("what") == "rdp") Process.Start("mstsc.exe", $"/v:{ip}"); else Process.Start("explorer.exe", $"\\\\{ip}");
+                        return true;
+                    }
+                case "meshAnswer": Mesh.Answer(a.Str("id"), a.Bool("yes")); return true;
+
+                // ---------- internet connections ----------
+                case "linksGet": return await Task.Run(() => Links.State());
+                case "linksMain": Links.SetMain(a.Str("id")); return true;
+                case "roadSet": return await Task.Run(() => Road.Set(a));
+                case "roadGet": return Road.Get();
+                case "linksWatch": Links.Watch.Set(a.Bool("on", true), a.Int("every", 5)); return true;
+                case "linksQuality": return await Links.Quality(a.Str("id"), a.Int("count", 12));
+                case "linksSpeed": return await Links.Speed(a.Str("id"), a.Str("kind", "down"), a.Int("seconds", 6), a.Long("limit"), d => _form.Emit("linkSpeed", d));
+                case "linksPrefer": await Task.Run(() => Links.Prefer(a.Str("id"))); return Links.State();
+                case "linksMetered": await Task.Run(() => Links.SetMetered(a.Str("id"), a.Bool("on"))); return Links.State();
+                case "linksMtu": return await Task.Run(() => Links.PathMtu(a.Str("id")));
+                case "linksMtuSet": await Task.Run(() => Links.SetMtu(a.Str("id"), a.Int("mtu"))); return true;
+                case "wifiAround": return await Task.Run(() => Wifi.Around(a.Str("id")));
+                case "liveUse": return await Task.Run(() => LiveUse.Top(LiveUse.Online()));
+                case "weakSet": return await Task.Run(() => WeakMode.Set(a.Bool("pause"), a.Strings("hold")));
+                case "cardGet": return await Task.Run(() => Card.Get(a.Str("id")));
+                case "cardPower": await Task.Run(() => Card.Power(a.Str("id"), a.Bool("full"))); return true;
+                case "cardTuning": await Task.Run(() => Card.FixTuning()); return true;
+
+                // ---------- small tools ----------
+                case "dataUse": return await Task.Run(() => DataUse.Get(a.Int("days", 1)));
+                case "netPing": return await NetTools.Ping(a.Str("host"), a.Bool("tcp"));
+                case "netTrace": return await NetTools.Trace(a.Str("host"));
+                case "netDevices": return await NetTools.Devices(a.Str("link"), p => _form.Emit("devices", p));
+                case "netNames": return await Task.Run(() => NetTools.Networks());
+                case "netClock": return await NetTools.Clock(a.Int("port"));
+                case "netSix": return await NetTools.SixOut();
+
+                // ---------- games ----------
+                case "gamesScan": return await Task.Run(() => Games.Scan(a.List("extra").OfType<Dictionary<string, object>>().ToList()));
+                case "gamesArt": return await Task.Run(() => Games.Pictures(a.Strings("ids")));
+                case "gameStart": Games.Start(a.Str("id"), null); return true;
+                case "gamesPlaying": return Games.Playing();
+                case "boostSet": Boost.Set(a); return Boost.State();
+                case "boostGet": return Boost.State();
+                case "gameFirewall": return new Dictionary<string, object> { ["removed"] = await Task.Run(() => Firewall.AllowProgram(a.Str("exe"), a.Str("name"))) };
+                case "regionPing": return await RegionPing.Run(a.Strings("regions"), a.Int("port"), a.Int("count", 5), System.Threading.CancellationToken.None);
 
                 // ---------- files / shell ----------
                 case "openUrl":
@@ -233,7 +317,7 @@ namespace V2Link
                 ["autostart"] = Autostart(),
                 ["desktopShortcut"] = Bundle.HasDesktopLink,
                 ["killSwitch"] = Firewall.KillSwitchOn,
-                ["region"] = Region(), // Windows' "Country or region" setting (no network needed)
+                ["user"] = Environment.UserName, ["loop"] = Road.LoopName, ["region"] = Region(), // Windows' "Country or region" setting (no network needed)
                 ["link"] = LinkHandler.FromArgs((_form.StartArgs ?? "").Split(' ')), // V2Link was opened with a link
                 ["browserHost"] = NativeHost.Registered(),
                 ["linkHandler"] = LinkHandler.IsOurs("vless"),
@@ -274,6 +358,7 @@ namespace V2Link
                     int last = Array.LastIndexOf(buf, (byte)'\n', Math.Max(0, n - 1));
                     if (last < 0) return new object[0];
                     _accessOffset = start + last + 1;
+                    if (_accessOffset > 1024 * 1024) { Core.Empty(path); _accessOffset = 0; } // it only has to reach the window
                     var text = Encoding.UTF8.GetString(buf, 0, last);
                     return text.Split('\n').Where(l => l.Contains(" accepted ")).Select(l => (object)l.TrimEnd('\r')).ToArray();
                 }
@@ -448,6 +533,7 @@ namespace V2Link
 
         static void SetAutostart(bool on, bool admin)
         {
+            if (Paths.Alone) return;
             using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
             {
                 if (on && !admin) k.SetValue("V2Link", $"\"{Paths.ExePath}\" --minimized");

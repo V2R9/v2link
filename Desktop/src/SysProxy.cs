@@ -21,6 +21,7 @@ namespace V2Link
 
         public static void Set(string server, string bypass)
         {
+            if (Paths.Alone) return;
             lock (L)
             {
                 if (!File.Exists(BackupFile))
@@ -64,6 +65,7 @@ namespace V2Link
         /// <summary>Called on start: a leftover backup means V2Link did not exit cleanly.</summary>
         public static void RecoverIfNeeded()
         {
+            if (Paths.Alone) return;
             if (File.Exists(BackupFile)) { Log.Write("Recovering system proxy after an unclean exit"); Restore(); }
         }
 

@@ -30,6 +30,7 @@ a:hover { text-decoration: underline; }
 .shot img { display: block; width: 100%; height: auto; }
 
 /* sections */
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 26px 20px; margin-top: 34px; } .shots figure { margin: 0; } .shots img { display: block; width: 100%; height: auto; border-radius: 12px; box-shadow: 0 12px 34px rgba(0,0,0,.22), 0 0 0 .5px var(--sep); } .shots figcaption { padding: 12px 4px 0; font-size: 14px; color: var(--label-2); } .shots figcaption b { display: block; color: var(--label); font-size: 15px; }
 section.block { padding: 70px 0 10px; }
 section.block h2 { font: 700 clamp(26px, 4vw, 36px)/1.15 var(--font-d); letter-spacing: -.5px; text-align: center; }
 section.block p.sub { text-align: center; color: var(--label-2); max-width: 640px; margin: 10px auto 0; }

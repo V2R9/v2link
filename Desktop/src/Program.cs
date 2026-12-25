@@ -13,6 +13,7 @@ namespace V2Link
         [STAThread]
         static void Main(string[] args)
         {
+            System.Threading.ThreadPool.SetMinThreads(32, 32); // pings and lookups wait for the network; they must not queue behind each other
             Bundle.HookAssemblies();
             Run(args);
         }
@@ -28,7 +29,7 @@ namespace V2Link
                 return;
             }
             bool restarting = Array.IndexOf(args, "--restart") >= 0;
-            var mutex = new Mutex(false, @"Local\V2Link.Desktop.SingleInstance");
+            var mutex = new Mutex(false, @"Local\V2Link.Desktop.SingleInstance" + Paths.Suffix);
             bool owned;
             try { owned = mutex.WaitOne(restarting ? 8000 : 0); }
             catch (AbandonedMutexException) { owned = true; }

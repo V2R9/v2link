@@ -96,6 +96,34 @@ namespace V2Link
             pol.Rules.Add(r);
         }
 
+        /// <summary>
+        /// Lets a program through Windows Firewall in both directions. Windows itself adds block rules when somebody closes its
+        /// "allow this app?" question, and those win over every allow rule: friends can't join, and hosting fails.
+        /// </summary>
+        public static int AllowProgram(string exe, string name)
+        {
+            if (!Sys.IsAdmin) throw new Exception("Changing Windows Firewall needs administrator rights.");
+            if (!File.Exists(exe)) throw new Exception("The program was not found: " + exe);
+            dynamic pol = Policy();
+            var bad = new List<string>(); bool have = false; var mine = "V2Link game: " + name;
+            foreach (dynamic r in pol.Rules)
+            {
+                string app = null; try { app = r.ApplicationName; } catch { }
+                if (app == null || !string.Equals(Environment.ExpandEnvironmentVariables(app), exe, StringComparison.OrdinalIgnoreCase)) continue;
+                if ((int)r.Action == 0 && (bool)r.Enabled && (int)r.Direction == 1) { r.Enabled = false; bad.Add((string)r.Name); } // switched off, not deleted
+                else if ((string)r.Name == mine) have = true;
+            }
+            if (!have)
+            {
+                dynamic n = NewRule();
+                n.Name = mine; n.Description = "Added by V2Link (Games)"; n.Grouping = "V2Link Games"; n.ApplicationName = exe;
+                n.Direction = 1; n.Action = 1; n.Profiles = 0x7fffffff; n.Enabled = true;
+                pol.Rules.Add(n);
+            }
+            Log.Write($"Windows Firewall lets {Path.GetFileName(exe)} in" + (bad.Count > 0 ? $"; {bad.Count} block rule(s) switched off" : ""));
+            return bad.Count;
+        }
+
         static void RemoveGroup(dynamic pol, string group)
         {
             var names = new List<string>();

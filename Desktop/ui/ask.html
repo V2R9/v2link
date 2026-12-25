@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>V2Link</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="app.css">
+  <script src="boot.js"></script>
+</head>
+<body class="ask-body">
+<div class="ask-window" id="ask">
+  <header><img src="logo.svg" alt=""><span id="askWhat">New app wants the internet</span><em id="askN" class="hidden"></em><button class="mini" id="askLater" title="Not now. It stays blocked, and V2Link asks again in an hour"><x-i n="x"></x-i></button></header>
+  <div class="ask-app"><span id="askIcon"></span><div><b id="askName"></b><p id="askWho"></p></div></div>
+  <p class="ask-path" id="askPath"></p>
+  <div class="dests" id="askDests"></div>
+  <div class="ask-row" id="askKeep"><span>Remember for</span><div class="segmented small" id="askFor"><button data-v="0">Always</button><button data-v="720">Today</button><button data-v="60">1 hour</button></div></div>
+  <div class="ask-actions"><button class="btn ok" id="askAllow">Allow</button><button class="btn tinted" id="askVpn">Only with VPN</button><button class="btn tinted" id="askBlock">Block</button></div>
+</div>
+<script src="layout.js"></script>
+<script src="common.js"></script>
+<script src="ask.js"></script>
+</body>
+</html>

@@ -18,12 +18,16 @@ namespace V2Link
         public static string LogDir;   // %APPDATA%\V2Link\logs
         public static string CoreDir;  // xray.exe + geo files + wintun.dll
         public static string ExePath;
+        /// <summary>A second, separate copy for testing: V2LINK_DATA names its data folder. It leaves Windows' settings (proxy, links, autostart, shortcuts, browsers) alone.</summary>
+        public static readonly string Own = Environment.GetEnvironmentVariable("V2LINK_DATA");
+        public static bool Alone => !string.IsNullOrEmpty(Own);
+        public static string Suffix => Alone ? "." + (Own.ToLowerInvariant().GetHashCode() & 0x7fffffff).ToString("x") : "";
 
         public static void Init()
         {
             ExePath = System.Reflection.Assembly.GetExecutingAssembly().Location;
             AppDir = Path.GetDirectoryName(ExePath);
-            DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "V2Link");
+            DataDir = Alone ? Own : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "V2Link");
             RunDir = Path.Combine(DataDir, "run");
             LogDir = Path.Combine(DataDir, "logs");
             Directory.CreateDirectory(RunDir);
@@ -75,6 +79,16 @@ namespace V2Link
         {
             if (d == null || !d.TryGetValue(k, out var v) || v == null) return def;
             try { return Convert.ToInt32(v, System.Globalization.CultureInfo.InvariantCulture); } catch { return def; }
+        }
+        public static long Long(this Dictionary<string, object> d, string k, long def = 0)
+        {
+            if (d == null || !d.TryGetValue(k, out var v) || v == null) return def;
+            try { return Convert.ToInt64(v, System.Globalization.CultureInfo.InvariantCulture); } catch { return def; }
+        }
+        public static double Num(this Dictionary<string, object> d, string k, double def = 0)
+        {
+            if (d == null || !d.TryGetValue(k, out var v) || v == null) return def;
+            try { return Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture); } catch { return def; }
         }
         public static bool Bool(this Dictionary<string, object> d, string k, bool def = false)
         {

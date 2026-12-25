@@ -3,31 +3,37 @@
 <head>
   <meta charset="utf-8">
   <title>V2Link</title>
-  <link rel="stylesheet" href="ui.css">
+  <link rel="icon" href="logo.svg">
   <link rel="stylesheet" href="app.css">
-  <script src="theme.js"></script>
+  <script src="boot.js"></script>
 </head>
 <body>
 <div class="app">
 
-  <!-- ================= SIDEBAR ================= -->
   <aside class="sidebar">
     <div class="brand"><img src="logo.svg" alt=""><span>V2Link</span></div>
-    <nav class="side-nav">
-      <button data-go="home" class="active"><svg viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M6.6 7a7.5 7.5 0 1 0 10.8 0"/></svg><span>Connect</span></button>
-      <button data-go="servers"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span>Servers</span><em id="navServers"></em></button>
-      <button data-go="rules"><svg viewBox="0 0 24 24"><path d="M6 3v6a6 6 0 0 0 6 6h6"/><path d="m15 12 3 3-3 3"/><path d="M6 21v-6"/></svg><span>Routing</span><em id="navRules"></em></button>
-      <button data-go="dns"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg><span>DNS</span></button>
-      <button data-go="network"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Network</span><em id="navConns"></em></button>
-      <button data-go="lan"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="8" height="6" rx="1.5"/><rect x="13.5" y="4" width="8" height="6" rx="1.5"/><rect x="8" y="15" width="8" height="6" rx="1.5"/><path d="M6.5 10v2.5h11V10M12 12.5V15"/></svg><span>LAN</span><em id="navLan"></em></button>
-      <button data-go="tools"><svg viewBox="0 0 24 24"><path d="M12 14l4-4"/><path d="M3.5 18a9 9 0 1 1 17 0"/><path d="M12 14h.01"/></svg><span>Tools</span></button>
-      <button data-go="firewall"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6l-7-3Z"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/></svg><span>Firewall</span><em id="navFw"></em></button>
-      <button data-go="logs"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M12 15h5"/></svg><span>Logs</span></button>
-      <button data-go="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Settings</span></button>
+    <button class="find" id="findBtn" title="Search pages, settings and servers"><x-i n="search"></x-i><span>Search</span><span class="kbd" style="flex:none">Ctrl K</span></button>
+    <nav class="side-nav" id="sideNav">
+      <i class="side-mark" id="sideMark"></i>
+      <button data-go="home" class="active"><x-i n="home"></x-i><span>Home</span></button>
+      <h6>VPN</h6>
+      <button data-go="servers"><x-i n="globe"></x-i><span>Servers</span><em id="navServers"></em></button>
+      <button data-go="rules"><x-i n="route"></x-i><span>Routing</span><em id="navRules"></em></button>
+      <button data-go="dns"><x-i n="dns"></x-i><span>DNS</span></button>
+      <h6>Internet</h6>
+      <button data-go="boost"><x-i n="bolt"></x-i><span>Internet Boost</span><em id="navBoost"></em></button>
+      <button data-go="firewall"><x-i n="shield"></x-i><span>Firewall</span><em id="navFw"></em></button>
+      <button data-go="network"><x-i n="wave"></x-i><span>Activity</span><em id="navConns"></em></button>
+      <h6>Play</h6>
+      <button data-go="games"><x-i n="pad"></x-i><span>Games</span><em id="navGames"></em></button>
+      <button data-go="lan"><x-i n="party"></x-i><span>LAN Party</span><em id="navLan"></em></button>
+      <h6>PC</h6>
+      <button data-go="perf"><x-i n="gauge"></x-i><span>Performance</span></button>
+      <button data-go="tools"><x-i n="tools"></x-i><span>Tools</span></button>
+      <button data-go="settings"><x-i n="gear"></x-i><span>Settings</span></button>
     </nav>
-    <div class="side-status" id="sideStatus">
-      <span class="dot"></span>
-      <div><b id="sideState">Not Connected</b><small id="sideSub">—</small></div>
+    <div class="side-foot">
+      <button class="side-status" id="sideStatus"><span class="dot"></span><div><b id="sideState">Not connected</b><small id="sideSub">—</small></div></button>
     </div>
   </aside>
 
@@ -35,85 +41,59 @@
 
     <!-- ================= HOME ================= -->
     <section class="page active" data-page="home">
-      <header class="nav"><h1 class="large-title">Connect</h1>
-        <div class="nav-actions"><button class="icon-btn" id="testBtn" title="Test connection"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></button></div>
-      </header>
       <div class="scroll home-scroll">
         <div id="banners"></div>
-        <div class="cols">
-          <div class="col col-left">
-            <div class="group hero-card">
-              <div class="hero">
-                <button id="power" class="power" aria-label="Connect">
-                  <span class="halo"></span>
-                  <svg viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M6.6 7a7.5 7.5 0 1 0 10.8 0"/></svg>
-                </button>
-                <div id="stateLabel" class="state">Not Connected</div>
-                <div id="stateSub" class="state-sub">Click to connect</div>
+        <div id="alert" class="alert hidden"></div>
+        <div class="hero" id="hero">
+          <div class="hero-top">
+            <div><div id="stateLabel" class="state">Not connected</div><div id="stateSub" class="state-sub">Click to connect</div></div>
+            <div class="hero-tools">
+              <div class="segmented auto" id="modeSeg">
+                <button data-v="proxy" title="Browsers and apps that follow Windows' proxy setting use the VPN">System Proxy</button><button data-v="tun" title="Every app on this PC uses the VPN, games and Discord too. Needs administrator rights">Whole PC</button><button data-v="manual" title="Nothing changes in Windows. You point apps at V2Link's ports yourself">Ports Only</button>
               </div>
-              <div class="pad-x">
-                <div class="segmented" id="modeSeg">
-                  <button data-v="proxy">System Proxy</button><button data-v="tun">TUN · Whole System</button><button data-v="manual">Ports Only</button>
-                </div>
-                <div class="footnote center" id="modeNote"></div>
-              </div>
+              <button class="icon-btn hidden" id="pauseVpn" title="Pause the VPN for a while"><x-i n="pause"></x-i></button>
+              <button class="icon-btn" id="testBtn" title="Test the connection"><x-i n="bolt"></x-i></button>
             </div>
-
-            <div class="group" style="margin-top:12px">
-              <button class="row" data-go="servers">
-                <span class="row-icon" id="curIcon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>
-                <span class="row-main"><span class="row-title" id="curName">Choose a Server</span><span class="row-sub" id="curAddr">No server selected</span></span>
-                <span class="tag hidden" id="curTag"></span>
-                <svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
-              </button>
-            </div>
-
-            <div class="group stats">
-              <div class="stat"><span class="k">IP Address</span><span class="v mono" id="sIp">—</span></div>
-              <div class="stat"><span class="k">Location</span><span class="v" id="sLoc">—</span></div>
-              <div class="stat"><span class="k">Latency</span><span class="v" id="sPing">—</span></div>
-              <div class="stat"><span class="k">Duration</span><span class="v mono" id="sTime">—</span></div>
-            </div>
-            <div class="group home-toggles">
-              <label class="row">
-                <span class="row-icon green"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
-                <span class="row-main"><span class="row-title">Block Ads</span><span class="row-sub">Ads and trackers, for every app</span></span>
-                <span class="switch"><input type="checkbox" class="adblock"><i></i></span>
-              </label>
-              <label class="row">
-                <span class="row-icon red"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
-                <span class="row-main"><span class="row-title">Kill Switch</span><span class="row-sub">Block the internet if the VPN drops</span></span>
-                <span class="switch"><input type="checkbox" class="killswitch"><i></i></span>
-              </label>
-            </div>
-            <div id="alert" class="alert hidden"></div>
           </div>
-
-          <div class="col col-right">
-            <div class="section-label first">Traffic</div>
-            <div class="group traffic">
-              <div class="traffic-nums">
-                <div><span class="k"><i class="sw down"></i>Download</span><b id="tDown">0 B/s</b><small id="tDownT">0 B total</small></div>
-                <div><span class="k"><i class="sw up"></i>Upload</span><b id="tUp">0 B/s</b><small id="tUpT">0 B total</small></div>
-              </div>
-              <div class="chart-box"><canvas id="chart"></canvas></div>
-              <div class="traffic-split" id="tSplit"></div>
+          <button id="power" class="power"><span class="halo"></span><x-i n="power"></x-i><em id="powerText">Connect</em></button>
+          <div class="hero-bottom">
+            <button class="here" data-go="servers" title="Choose a server">
+              <span class="row-icon" id="curIcon"><x-i n="globe"></x-i></span>
+              <span class="row-main"><span class="row-title" id="curName">Choose a server</span><span class="row-sub one-line" id="curAddr">No server selected</span></span>
+              <span class="tag hidden" id="curTag"></span><x-i n="chev" class="chev"></x-i>
+            </button>
+            <div class="vitals" id="vitals">
+              <div class="opt"><span class="k">Address</span><span class="v" id="sIp">—</span></div>
+              <div><span class="k">Location</span><span class="v" id="sLoc">—</span></div>
+              <div><span class="k">Ping</span><span class="v" id="sPing">—</span></div>
+              <div><span class="k">Time</span><span class="v" id="sTime">—</span></div>
             </div>
-
-            <div class="section-label group-head-row"><span>Traffic Without a Rule</span><button class="link-btn" data-go="rules">Choose Sites…</button></div>
-            <div class="segmented routeSeg">
-              <button data-v="all">All via VPN</button><button data-v="bypass-country">Bypass Country</button><button data-v="selected">Rules Only</button>
+          </div>
+        </div>
+        <div class="home-grid">
+          <div class="group traffic">
+            <div class="traffic-nums">
+              <div><span class="k"><i class="sw down"></i>Download</span><b id="tDown">0 B/s</b><small id="tDownT">0 B in total</small></div>
+              <div><span class="k"><i class="sw up"></i>Upload</span><b id="tUp">0 B/s</b><small id="tUpT">0 B in total</small></div>
             </div>
-            <div class="group country-group" style="margin-top:10px">
-              <div class="row">
-                <span class="row-icon blue"><svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg></span>
-                <span class="row-main"><span class="row-title">Country goes direct</span><span class="row-sub country-tld"></span></span>
-                <select class="inline-select country-select"></select>
-              </div>
-            </div>
-
-            <div class="section-label group-head-row"><span>Live Activity</span><button class="link-btn" data-go="network">Show All</button></div>
-            <div class="group activity-box" id="homeActivity"><div class="row plain"><span class="row-sub">Connect to see which sites and apps are using the network.</span></div></div>
+            <div class="chart-box"><canvas id="chart"></canvas></div>
+            <div class="traffic-split" id="tSplit"></div>
+          </div>
+          <div class="group quick">
+            <x-switch i="ban" t="Block ads" s="Ads and trackers, in every app" cls="adblock"></x-switch>
+            <x-switch i="lock" t="Kill switch" s="No internet if the VPN drops" cls="killswitch"></x-switch>
+            <x-select i="ask" t="Ask to connect" s="New apps wait for your OK" id="homeGuard"><option value="off">Off</option><option value="notify">Tell me</option><option value="ask">Ask me</option><option value="lock">Lock</option></x-select>
+            <div class="row plain" style="min-height:40px"><span class="row-main"><span class="row-title">Everything else uses</span></span><button class="link-btn" data-go="rules">Choose sites</button></div>
+            <div class="segmented routeSeg"><button data-v="all">The VPN</button><button data-v="bypass-country">Not my country</button><button data-v="selected">Only my list</button></div>
+            <div class="row plain country-group" style="min-height:44px"><span class="row-main"><span class="row-title">Goes direct</span><span class="row-sub country-tld one-line"></span></span><select class="inline-select country-select"></select></div>
+          </div>
+          <div class="group">
+            <div class="card-head"><b>Online right now</b><button class="link-btn" data-go="network">Show all</button></div>
+            <div class="activity-box" id="homeActivity"><div class="empty-row">Looking…</div></div>
+          </div>
+          <div class="group">
+            <div class="card-head"><b>Data used today</b><button class="link-btn" id="homeUsageAll">Show all</button></div>
+            <div class="activity-box" id="homeUsage"><div class="empty-row">Looking…</div></div>
           </div>
         </div>
         <div class="spacer"></div>
@@ -122,81 +102,214 @@
 
     <!-- ================= SERVERS ================= -->
     <section class="page" data-page="servers">
-      <header class="nav">
-        <h1 class="large-title">Servers</h1>
+      <header class="nav"><div class="nav-title"><h1 class="large-title">Servers</h1><p>Pick one, or let Auto keep you on the best</p></div>
         <div class="nav-actions">
-          <button class="icon-btn" id="pingAllBtn" title="Test latency of all servers"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></button>
-          <button class="icon-btn" id="updateSubsBtn" title="Update subscriptions"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></svg></button>
-          <button class="icon-btn filled" id="addBtn" title="Add server"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button class="icon-btn" id="pingAllBtn" title="Test the ping of every server"><x-i n="bolt"></x-i></button>
+          <button class="icon-btn" id="speedAllBtn" title="Test ping, download, upload and calls of all servers at once"><x-i n="gauge"></x-i></button>
+          <button class="icon-btn" id="updateSubsBtn" title="Update subscriptions"><x-i n="refresh"></x-i></button>
+          <button class="btn filled" id="addBtn"><x-i n="plus"></x-i>Add servers</button>
         </div>
       </header>
       <div class="scroll narrow">
         <div class="toolbar">
-          <div class="search-wrap grow"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="search" placeholder="Search servers"></div>
-          <div class="segmented small" id="sortSeg"><button data-v="manual">Default</button><button data-v="name">Name</button><button data-v="latency">Latency</button></div>
+          <div class="search-wrap grow"><x-i n="search"></x-i><input type="search" id="search" placeholder="Search servers"></div>
+          <div class="segmented small" id="sortSeg"><button data-v="manual">As added</button><button data-v="name">Name</button><button data-v="latency">Ping</button><button data-v="speed" title="By the last test of all servers">Speed</button></div>
         </div>
         <div id="serverGroups"></div>
         <div class="spacer"></div>
       </div>
     </section>
 
-    <!-- ================= ROUTING RULES ================= -->
+    <!-- ================= ROUTING ================= -->
     <section class="page" data-page="rules">
-      <header class="nav">
-        <h1 class="large-title">Routing</h1>
-        <div class="nav-actions"><button class="icon-btn filled" id="addRuleBtn" title="Add rule"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
+      <header class="nav"><div class="nav-title"><h1 class="large-title">Routing</h1><p>Which sites and apps use the VPN</p></div>
+        <div class="nav-actions"><button class="btn filled" id="addRuleBtn"><x-i n="plus"></x-i>Add rule</button></div>
       </header>
       <div class="scroll narrow">
-        <div class="section-label first">Traffic without a rule</div>
-        <div class="segmented routeSeg">
-          <button data-v="all">All via VPN</button><button data-v="bypass-country">Bypass Country</button><button data-v="selected">Rules Only</button>
-        </div>
-        <div class="group country-group" style="margin-top:10px">
-          <div class="row">
-            <span class="row-icon blue"><svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg></span>
-            <span class="row-main"><span class="row-title">Country goes direct</span><span class="row-sub country-tld"></span></span>
-            <select class="inline-select country-select"></select>
-          </div>
-        </div>
+        <div class="section-label first">Everything without a rule</div>
+        <div class="segmented routeSeg"><button data-v="all">Uses the VPN</button><button data-v="bypass-country">VPN, except my country</button><button data-v="selected">Connects directly</button></div>
+        <div class="group country-group" style="margin-top:10px"><div class="row"><span class="row-icon"><x-i n="route"></x-i></span><span class="row-main"><span class="row-title">This country connects directly</span><span class="row-sub country-tld"></span></span><select class="inline-select country-select"></select></div></div>
         <div class="footnote" id="routeNote"></div>
-
-        <div class="section-label">Choose What Uses the VPN</div>
-        <div class="segmented" id="splitKind"><button data-v="domain">Websites</button><button data-v="app">Apps</button></div>
-        <div class="split-grid" id="splitGrid" style="margin-top:10px"></div>
+        <div class="group-head"><div class="section-label">Your lists</div><div class="segmented small auto" id="splitKind"><button data-v="domain">Websites</button><button data-v="app">Apps</button></div></div>
+        <div class="split-grid" id="splitGrid"></div>
         <div class="footnote" id="splitNote"></div>
         <div class="note-card app-hint hidden" id="appHint">
-          <div><b>Apps that ignore Windows proxy settings</b> (Telegram, games, launchers) only go through V2Link in <b>TUN</b> mode, or when the app itself uses V2Link as its proxy.</div>
-          <div class="app-hint-btns"><button class="btn tinted" id="hintTun">Use TUN Mode</button><button class="btn gray" id="hintTelegram">Set Up Telegram</button></div>
+          <div><b>Some apps ignore Windows' proxy setting</b> (Telegram, games, launchers). They only use V2Link in <b>Whole PC</b> mode, or when the app itself is set to V2Link's proxy.</div>
+          <div class="app-hint-btns"><button class="btn filled" id="hintTun">Use Whole PC mode</button><button class="btn gray" id="hintTelegram">Set up Telegram</button></div>
         </div>
-
-        <div class="section-label">All Rules</div>
+        <div class="section-label">Quick add</div>
+        <div class="chips" id="quickAdd"></div>
+        <div class="section-label">All rules</div>
         <div class="toolbar">
-          <div class="search-wrap grow"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="ruleSearch" placeholder="Search rules"></div>
-          <div class="segmented small" id="ruleFilter"><button data-v="all">All</button><button data-v="proxy">VPN</button><button data-v="direct">Direct</button><button data-v="block">Block</button></div>
+          <div class="search-wrap grow"><x-i n="search"></x-i><input type="search" id="ruleSearch" placeholder="Search rules"></div>
+          <div class="segmented small" id="ruleFilter"><button data-v="all">All</button><button data-v="proxy">VPN</button><button data-v="direct">Direct</button><button data-v="block">Blocked</button></div>
         </div>
         <div id="ruleGroups"></div>
-        <div class="section-label">Quick Add</div>
-        <div class="chips" id="quickAdd"></div>
-        <div class="footnote">Rules work for every app that goes through V2Link (System Proxy or TUN). Domain rules cover all subdomains, and the most specific rule wins. App rules match the program name (e.g. telegram.exe). For blocking that works even when you're disconnected, use the Firewall page.</div>
+        <div class="footnote">Changes work at once, without disconnecting: what is open stays open, and new connections follow the new rules. A site rule covers all its subdomains, and the most specific rule wins. Rules act on traffic that goes through V2Link. To block something even while disconnected, use Firewall.</div>
         <div class="spacer"></div>
       </div>
     </section>
 
-    <!-- ================= NETWORK MONITOR ================= -->
-    <section class="page" data-page="network">
-      <header class="nav">
-        <h1 class="large-title">Network</h1>
-        <div class="nav-actions">
-          <button class="icon-btn" id="pauseBtn" title="Pause live updates"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button>
-          <button class="icon-btn" id="refreshConns" title="Refresh"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></svg></button>
+    <!-- ================= DNS ================= -->
+    <section class="page" data-page="dns">
+      <header class="nav"><div class="nav-title"><h1 class="large-title">DNS</h1><p>Who turns site names into addresses</p></div>
+        <div class="nav-actions"><button class="icon-btn" id="dnsImport" title="Import a DNS list"><x-i n="down"></x-i></button><button class="icon-btn" id="dnsExport" title="Export your DNS list"><x-i n="up"></x-i></button></div>
+      </header>
+      <div class="scroll narrow">
+        <div class="section-label first">While connected</div>
+        <div class="group">
+          <x-select i="shield" t="Sites that use the VPN" s="Asked through the tunnel, so answers are never filtered" id="dnsRemote" cls="dns-select"></x-select>
+          <x-select i="route" t="Sites that connect directly" s="Your Direct list and your country's sites" id="dnsDirect" cls="dns-select"></x-select>
+          <x-switch i="send" t="Send DNS through the VPN" s="Off: asked directly from your network" id="dnsViaVpn"></x-switch>
+          <x-switch i="lock" t="Encrypted DNS (DoH)" s="For servers that support it, such as Cloudflare, Google and Quad9" id="dnsEncrypted"></x-switch>
+          <x-switch i="dns" t="IPv6 answers" s="Leave off unless your internet has IPv6" id="dnsIpv6"></x-switch>
         </div>
+        <div class="footnote">In Whole PC mode V2Link answers every app's DNS itself, so fake answers from your provider can't break sites. With “through the VPN” or “encrypted” off, filtered sites can get fake answers.</div>
+        <div class="section-label">Windows DNS <small>works without connecting, needs administrator rights</small></div>
+        <div class="group">
+          <div class="row"><span class="row-icon"><x-i n="monitor"></x-i></span><span class="row-main"><span class="row-title">This PC uses</span><span class="row-sub" id="sysDnsNow">…</span></span><button class="btn gray" id="sysDnsReset">Automatic</button></div>
+          <div class="row"><span class="row-icon"><x-i n="dns"></x-i></span><span class="row-main"><span class="row-title">Change it to</span></span><select class="inline-select dns-select" id="sysDnsPick"></select><button class="btn tinted" id="sysDnsApply">Apply</button></div>
+        </div>
+        <div class="footnote">A DNS server can unblock sites that refuse your country, or block ads. It does not open filtered sites; use the VPN for those.</div>
+        <div class="group-head"><div class="section-label">DNS servers</div><div><button class="link-btn" id="dnsPacks" title="DNS servers for one country, to add with Import">Country lists</button> &nbsp; <button class="link-btn" id="dnsTestAll">Test all</button> &nbsp; <button class="link-btn" id="dnsAdd">Add</button></div></div>
+        <div class="group"><x-input i="search" t="Test with this site" id="dnsTestDomain" ph="google.com" wide></x-input></div>
+        <div class="group" id="dnsList"></div>
+        <div class="footnote">“Fake answer” means the server gave a private or blocked address for the test site, a sign of DNS filtering. Some providers intercept plain DNS, so every plain server shows the same quick time; only encrypted DNS, or DNS through the VPN, reaches the real server.</div>
+        <div class="section-label">Custom hosts <small>one per line: a name and its address, used while connected</small></div>
+        <div class="group pad"><textarea class="hosts-area" id="dnsHosts" spellcheck="false" placeholder="example.com 1.2.3.4"></textarea></div>
+        <div class="spacer"></div>
+      </div>
+    </section>
+
+    <!-- ================= INTERNET BOOST ================= -->
+    <section class="page" data-page="boost">
+      <header class="nav"><div class="nav-title"><h1 class="large-title">Internet Boost</h1><p>Use two connections at once, and find out what slows you down</p></div>
+        <div class="nav-actions"><button class="btn filled" id="linkMeasure"><x-i n="gauge"></x-i>Measure</button></div>
+      </header>
+      <div class="scroll narrow">
+        <div id="linkBanner"></div>
+        <div class="section-label first">Your internet connections</div>
+        <div class="group" id="linkList"><div class="empty-row">Looking…</div></div>
+        <div id="linkGain"></div>
+        <div class="mode-cards" id="linkMode" style="margin-top:12px">
+          <button class="mode-card" data-v="main"><x-i n="route"></x-i><b>One connection</b><small>Everything uses the main one. Pick it yourself, or let V2Link choose the steadiest.</small></button>
+          <button class="mode-card" data-v="both"><x-i n="bolt"></x-i><b>Both, for speed</b><small>Downloads and pages are shared between them. Games and calls stay on the steadier one.</small></button>
+          <button class="mode-card" data-v="backup"><x-i n="shieldok"></x-i><b>Second one as backup</b><small>Switches over by itself when the main one stops working, and back when it returns.</small></button>
+        </div>
+        <div class="group" style="margin-top:12px" id="linkOpts">
+          <x-select i="star" t="Main connection" s="Games, calls and everything that needs a low ping" sid="linkMainSub" id="linkMain"></x-select>
+          <x-row i="steps" t="Share" s="How new connections are divided" sid="linkShareSub" class="link-both"><input type="range" class="slider" id="linkShare" min="0" max="100" step="5"><button class="btn gray" id="linkShareAuto">Auto</button></x-row>
+          <x-switch i="gauge" t="Keep the ping low" s="Holds back uploads and downloads just before the line is full, so calls, games and pages don’t wait behind them" id="linkPace"></x-switch>
+          <x-switch i="route" t="Also for traffic without the VPN" s="Faster downloads, but some sites sign you out when your address changes" id="linkDirect" class="link-both"></x-switch>
+        </div>
+        <div class="footnote" id="linkNote"></div>
+
+        <div class="group-head"><div class="section-label">What is slowing me down?</div><button class="btn tinted" style="margin-bottom:8px" id="diagStart">Find out</button></div>
+        <div class="group" id="diagList"><div class="empty-row">Checks your router, each connection, DNS, the VPN server and what else is using your internet. Takes about 30 seconds.</div></div>
+
+        <div class="section-label">Weak internet mode</div>
+        <div class="group" id="weakBox">
+          <x-switch i="bolt" t="Weak internet mode" s="Off" sid="weakSub" id="weakOn"></x-switch>
+          <x-switch in t="Pause downloads by Windows" s="Updates, Store apps and background transfers wait. Needs administrator rights" id="weakPause" dep="weakOn"></x-switch>
+          <x-switch in t="Hold background apps" s="Apps you choose stay offline while this is on" sid="weakHoldSub" id="weakHold" dep="weakOn"></x-switch>
+          <x-switch in t="Block ads and trackers" s="Pages need less data" id="weakAds" dep="weakOn"></x-switch>
+          <x-switch in t="React faster when the tunnel gets stuck" s="Checks every 6 seconds instead of 15" id="weakWatch" dep="weakOn"></x-switch>
+        </div>
+        <div class="footnote">Everything goes back to how it was when you turn this off.</div>
+
+        <div class="group-head"><div class="section-label">Tune the VPN for my line</div><button class="btn tinted" style="margin-bottom:8px" id="tuneStart">Test and apply</button></div>
+        <div class="group" id="tuneList"><div class="empty-row">Tries different connection settings with your own server, measures each one, and keeps the fastest. Uses about 15 MB.</div></div>
+
+        <div class="group-head"><div class="section-label">Using your internet now</div><small class="muted" id="liveNote" style="padding-bottom:8px"></small></div>
+        <div class="group" id="liveList"><div class="empty-row">Looking…</div></div>
+
+        <div class="section-label">Network card and Windows</div>
+        <div class="group" id="nicList"><div class="empty-row">Looking…</div></div>
+        <div class="spacer"></div>
+      </div>
+    </section>
+
+    <!-- ================= FIREWALL ================= -->
+    <section class="page" data-page="firewall">
+      <header class="nav"><div class="nav-title"><h1 class="large-title">Firewall</h1><p>You decide what may use the internet</p></div>
+        <div class="nav-actions"><div class="segmented small auto" id="fwTab"><button data-v="ask">Ask to connect</button><button data-v="lists">Blocked</button><button data-v="kill">Kill switch</button><button data-v="log">History</button></div></div>
+      </header>
+      <div class="scroll narrow">
+        <div id="fwAdmin" class="banner hidden"><div class="banner-text"><b>Needs administrator rights</b><span>Only an administrator can change what Windows lets through.</span></div><button class="btn filled elevateBtn">Restart as administrator</button></div>
+
+        <div data-tab="ask">
+          <div class="mode-cards" id="guardMode">
+            <button class="mode-card" data-v="off"><x-i n="shield"></x-i><b>Off</b><small>Every app may connect. Apps you blocked stay blocked.</small></button>
+            <button class="mode-card" data-v="notify"><x-i n="bell"></x-i><b>Tell me</b><small>Nothing is blocked. You hear about every app that goes online for the first time.</small></button>
+            <button class="mode-card" data-v="ask"><x-i n="ask"></x-i><b>Ask me</b><small>The internet is closed for new apps until you allow them. V2Link asks near the clock.</small></button>
+            <button class="mode-card" data-v="lock"><x-i n="lock"></x-i><b>Lock</b><small>Only apps you allowed can connect. Everything else stays blocked, without questions.</small></button>
+          </div>
+          <div class="footnote" id="guardNote"></div>
+          <div id="guardWaitBox"><div class="group-head"><div class="section-label">Waiting for you <small id="guardWaitN"></small></div><button class="link-btn" id="guardAllowAll">Allow all of these</button></div><div class="group" id="guardWait"></div></div>
+          <div class="group-head"><div class="section-label">Your decisions</div><div class="segmented small auto" id="guardFilter"><button data-v="all">All</button><button data-v="allow">Allowed</button><button data-v="vpn">VPN only</button><button data-v="block">Blocked</button></div></div>
+          <div class="toolbar"><div class="search-wrap grow"><x-i n="search"></x-i><input type="search" id="guardSearch" placeholder="Search apps"></div><button class="btn gray" id="guardOnline">Allow what is online now</button><button class="btn tinted" id="guardAdd"><x-i n="plus"></x-i>Add app</button></div>
+          <div class="group" id="guardRules"></div>
+          <div class="section-label">Always allowed</div>
+          <div class="group">
+            <x-switch i="window" t="Windows itself" s="Time, certificates, updates and network services" id="guardWindows"></x-switch>
+            <x-switch i="dns" t="Name lookups (DNS)" s="Without this, apps can't find addresses" id="guardDns"></x-switch>
+            <x-switch i="wifi" t="My home network" s="Printers, router, shared folders" id="guardLan"></x-switch>
+            <x-switch i="bell" t="Show the question near the clock" s="Off: questions only wait here" id="guardPopup"></x-switch>
+          </div>
+        </div>
+
+        <div data-tab="lists">
+          <div class="section-label first">Websites</div>
+          <div class="group" id="blockCats"></div>
+          <div class="footnote">Works for every app that goes through V2Link.</div>
+          <div class="group-head"><div class="section-label">Apps</div><button class="link-btn" id="fwAddApp">Block an app</button></div>
+          <div class="group" id="fwApps"></div>
+          <div class="group-head"><div class="section-label">IP addresses</div><button class="link-btn" id="fwAddIp">Block an address</button></div>
+          <div class="group" id="fwIps"></div>
+          <div class="group-head"><div class="section-label">Closed ports</div><button class="link-btn" id="fwAddPort">Close a port</button></div>
+          <div class="group" id="fwPorts"></div>
+          <div class="footnote">These work all the time, connected or not. See which ports are open in Activity.</div>
+          <div class="section-label">Windows Firewall</div>
+          <div class="group">
+            <x-link id="fwApply" t="Apply the rules again" vid="fwInfo"></x-link>
+            <x-link id="fwVerify" t="Show what V2Link added to Windows Firewall"></x-link>
+            <button class="row plain danger" id="fwReset"><span class="row-main"><span class="row-title">Remove everything V2Link added</span></span></button>
+          </div>
+          <div class="console hidden" id="fwConsole"></div>
+        </div>
+
+        <div data-tab="kill">
+          <div class="group">
+            <x-switch i="lock" t="Kill switch" s="While it is on, only V2Link's tunnel reaches the internet" cls="killswitch"></x-switch>
+            <x-switch in t="Allow my home network" s="Printers, router, shared folders and LAN Party" id="ksLan"></x-switch>
+            <x-switch in t="Allow name lookups (DNS)" s="Needed when your server's address is a name" id="ksDns"></x-switch>
+          </div>
+          <div class="group-head"><div class="section-label">Apps that always work</div><button class="link-btn" id="ksAddApp">Add app</button></div>
+          <div class="group" id="ksApps"></div>
+          <div class="footnote">Turning the kill switch off puts your earlier firewall settings back.</div>
+        </div>
+
+        <div data-tab="log">
+          <div class="toolbar"><div class="search-wrap grow"><x-i n="search"></x-i><input type="search" id="guardLogSearch" placeholder="Search by app, address or country"></div><button class="btn gray" id="guardLogClear">Clear</button></div>
+          <div class="group table-wrap" style="max-height:62vh"><table class="table" id="guardLog"></table></div>
+          <div class="footnote">What V2Link stopped, newest first. Kept only on this PC.</div>
+        </div>
+        <div class="spacer"></div>
+      </div>
+    </section>
+
+    <!-- ================= ACTIVITY ================= -->
+    <section class="page" data-page="network">
+      <header class="nav"><div class="nav-title"><h1 class="large-title">Activity</h1><p>What is online on this PC, and where it goes</p></div>
+        <div class="nav-actions"><button class="icon-btn" id="pauseBtn" title="Pause live updates"><x-i n="pause"></x-i></button><button class="icon-btn" id="refreshConns" title="Refresh"><x-i n="refresh"></x-i></button></div>
       </header>
       <div class="scroll wide fill">
         <div class="summary" id="netSummary"></div>
         <div class="toolbar">
-          <div class="segmented" id="netView"><button data-v="conns">Connections</button><button data-v="apps">Apps</button><button data-v="sites">Sites</button><button data-v="ports">Open Ports</button></div>
-          <div class="search-wrap grow"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="netSearch" placeholder="Filter by app, IP, site or country"></div>
+          <div class="segmented" id="netView"><button data-v="conns">Connections</button><button data-v="apps">Apps</button><button data-v="sites">Sites</button><button data-v="usage">Data used</button><button data-v="ports">Open ports</button></div>
+          <div class="search-wrap grow"><x-i n="search"></x-i><input type="search" id="netSearch" placeholder="App, address, site or country"></div>
           <div class="segmented small" id="netFilter"><button data-v="all">All</button><button data-v="vpn">VPN</button><button data-v="direct">Direct</button><button data-v="blocked">Blocked</button></div>
+          <div class="segmented small hidden" id="usageDays"><button data-v="1">Today</button><button data-v="7">7 days</button><button data-v="30">30 days</button></div>
         </div>
         <div class="group table-wrap"><table class="table" id="netTable"></table></div>
         <div class="footnote" id="netNote"></div>
@@ -204,506 +317,327 @@
       </div>
     </section>
 
-    <!-- ================= DNS ================= -->
-    <section class="page" data-page="dns">
-      <header class="nav"><h1 class="large-title">DNS</h1>
-        <div class="nav-actions">
-          <button class="icon-btn" id="dnsImport" title="Import DNS list"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg></button>
-          <button class="icon-btn" id="dnsExport" title="Export DNS list"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>
-        </div>
+    <!-- ================= GAMES ================= -->
+    <section class="page" data-page="games">
+      <header class="nav"><div class="nav-title"><h1 class="large-title">Games</h1><p id="gamesSub">Start them, boost them, and choose the way they go online</p></div>
+        <div class="nav-actions"><button class="icon-btn" id="gamesRefresh" title="Look for games again"><x-i n="refresh"></x-i></button><button class="btn tinted" id="gameAdd"><x-i n="plus"></x-i>Add a game</button></div>
       </header>
       <div class="scroll narrow">
-        <div class="section-label first">While Connected</div>
+        <div id="gameNow"></div>
+        <div class="game-grid" id="gameGrid"></div>
+        <div class="section-label">While a game runs</div>
         <div class="group">
-          <div class="row">
-            <span class="row-icon blue"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6l-7-3Z"/></svg></span>
-            <span class="row-main"><span class="row-title">Sites That Use the VPN</span><span class="row-sub">Asked through the tunnel, so answers are never filtered</span></span>
-            <select class="inline-select dns-select" id="dnsRemote"></select>
-          </div>
-          <div class="row">
-            <span class="row-icon green"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
-            <span class="row-main"><span class="row-title">Sites That Connect Directly</span><span class="row-sub">Your Direct list and your country's sites</span></span>
-            <select class="inline-select dns-select" id="dnsDirect"></select>
-          </div>
-          <label class="row">
-            <span class="row-icon indigo"><svg viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/><circle cx="6" cy="12" r="2"/></svg></span>
-            <span class="row-main"><span class="row-title">Send DNS Through the VPN</span><span class="row-sub">Off: the VPN-sites DNS is asked directly from your network</span></span>
-            <span class="switch"><input type="checkbox" id="dnsViaVpn"><i></i></span>
-          </label>
-          <label class="row">
-            <span class="row-icon teal"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
-            <span class="row-main"><span class="row-title">Encrypted DNS (DoH)</span><span class="row-sub">For servers that support it (Cloudflare, Google, Quad9)</span></span>
-            <span class="switch"><input type="checkbox" id="dnsEncrypted"><i></i></span>
-          </label>
-          <label class="row">
-            <span class="row-icon gray"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg></span>
-            <span class="row-main"><span class="row-title">IPv6 Answers</span><span class="row-sub">Leave off unless your internet has IPv6</span></span>
-            <span class="switch"><input type="checkbox" id="dnsIpv6"><i></i></span>
-          </label>
+          <x-switch i="bolt" t="Game Boost" s="Starts with the game and undoes itself when you quit" id="boostOn"></x-switch>
+          <x-switch in t="Fastest power plan" id="boostPower" dep="boostOn"></x-switch>
+          <x-switch in t="Give the game priority" s="Over programs in the background" id="boostPriority" dep="boostOn"></x-switch>
+          <x-switch in t="Pause Windows Update, search indexing and background downloads" s="Needs administrator rights" id="boostServices" dep="boostOn"></x-switch>
         </div>
-        <div class="footnote">In TUN mode V2Link answers every app's DNS itself, so fake (filtered) answers from your internet provider can't break sites. Keep “DNS through VPN” and “Encrypted” on: with either off, filtered sites can get fake answers.</div>
-
-        <div class="section-label">Windows DNS — Without the VPN</div>
+        <div class="section-label">Way online for calls and games</div>
         <div class="group">
-          <div class="row">
-            <span class="row-icon orange"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></span>
-            <span class="row-main"><span class="row-title">This PC Uses</span><span class="row-sub" id="sysDnsNow">…</span></span>
-            <button class="btn gray" id="sysDnsReset">Automatic</button>
-          </div>
-          <div class="row">
-            <span class="row-main"><span class="row-title">Set Windows DNS to</span></span>
-            <select class="inline-select dns-select" id="sysDnsPick"></select>
-            <button class="btn tinted" id="sysDnsApply">Apply</button>
-          </div>
+          <x-select i="mic" t="Voice and games (UDP)" s="Discord voice, calls and online games" sid="udpServerSub" id="udpServer"></x-select>
         </div>
-        <div class="footnote">Works without connecting, like setting DNS by hand in Windows (needs admin). A DNS server can unblock sites that refuse your country (anti-sanction DNS) or block ads, but it does not open filtered sites — use the VPN for those.</div>
-
-        <div class="group-head"><div class="section-label">DNS Servers</div><div><button class="link-btn" id="dnsPacks" title="DNS servers for one country, to add with Import">Country Lists</button> &nbsp; <button class="link-btn" id="dnsTestAll">Test All</button> &nbsp; <button class="link-btn" id="dnsAdd">Add</button></div></div>
-        <div class="group">
-          <div class="row"><span class="row-main"><span class="row-title">Test With</span></span><input type="text" class="inline-input wide" id="dnsTestDomain" placeholder="google.com" spellcheck="false"></div>
-        </div>
-        <div class="group" id="dnsList" style="margin-top:10px"></div>
-        <div class="footnote">“Fake answer” means the server gave a private or blocked address for the test site — a sign of DNS filtering. Some internet providers intercept plain DNS, so every plain server shows the same quick time and the same answers; only encrypted DNS (DoH) or DNS through the VPN reaches the real server. Right-click a server for more.</div>
-
-        <div class="section-label">Custom Hosts</div>
-        <div class="group pad"><textarea class="json-area hosts-area" id="dnsHosts" spellcheck="false" placeholder="example.com 1.2.3.4"></textarea></div>
-        <div class="footnote">One per line: a name and the address it should use. Applies while connected.</div>
+        <div class="footnote" id="udpNote"></div>
+        <div class="group-head"><div class="section-label">Ping to game regions</div><button class="btn tinted" style="margin-bottom:8px" id="regionStart">Test</button></div>
+        <div class="group" id="regionList"><div class="empty-row">Measures the way to 24 data centers around the world with UDP, like a game does, with and without the VPN.</div></div>
+        <div class="footnote">Measured with Amazon's public ping servers. Many games run in or near these cities, but the ping in the game itself can differ.</div>
         <div class="spacer"></div>
       </div>
     </section>
 
-    <!-- ================= LAN ================= -->
+    <!-- ================= LAN PARTY ================= -->
     <section class="page" data-page="lan">
-      <header class="nav"><h1 class="large-title">LAN</h1>
-        <div class="nav-actions"><button class="icon-btn" id="lanRefresh" title="Check members"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg></button></div>
+      <header class="nav"><div class="nav-title"><h1 class="large-title">LAN Party</h1><p>Play with friends as if you sat in the same room</p></div>
+        <div class="nav-actions"><button class="btn tinted" id="meshJoin"><x-i n="link"></x-i>Join</button><button class="btn filled" id="meshNew"><x-i n="plus"></x-i>New network</button></div>
       </header>
       <div class="scroll narrow">
-        <div id="lanBanner"></div>
-        <div class="group">
-          <label class="row">
-            <span class="row-icon indigo"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="8" height="6" rx="1.5"/><rect x="13.5" y="4" width="8" height="6" rx="1.5"/><rect x="8" y="15" width="8" height="6" rx="1.5"/><path d="M6.5 10v2.5h11V10M12 12.5V15"/></svg></span>
-            <span class="row-main"><span class="row-title">V2Link LAN</span><span class="row-sub" id="lanState">Off</span></span>
-            <span class="switch"><input type="checkbox" id="lanOn"><i></i></span>
-          </label>
-        </div>
-        <div class="footnote">A private network with your friends, wherever they are — like Radmin VPN. Every PC gets an address such as 10.77.5.2; open games, Remote Desktop, shared folders or servers on a friend's PC with that address. Works with or without the VPN.</div>
-
-        <div class="group-head"><div class="section-label">Networks You Joined</div><button class="link-btn" id="lanJoin">Join with Invite…</button></div>
-        <div class="group" id="lanJoined"></div>
-
-        <div class="section-label">Host a Network</div>
-        <div class="group">
-          <label class="row">
-            <span class="row-icon green"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M8 10h.01M12 10h.01M16 10h.01"/></svg></span>
-            <span class="row-main"><span class="row-title">Host on This PC</span><span class="row-sub">Friends connect to this PC, so it must be reachable from the internet</span></span>
-            <span class="switch"><input type="checkbox" id="lanHostOn"><i></i></span>
-          </label>
-          <div class="row sub-row" data-dep="lanHostOn"><span class="row-main"><span class="row-title">Network Name</span></span><input type="text" class="inline-input wide" id="lanHostName" placeholder="My LAN"></div>
-          <div class="row sub-row" data-dep="lanHostOn"><span class="row-main"><span class="row-title">Port</span><span class="row-sub">TCP. 443 is hardest to block if it's free</span></span><input type="number" class="inline-input" id="lanHostPort" min="1" max="65535"></div>
-          <div class="row sub-row" data-dep="lanHostOn"><span class="row-main"><span class="row-title">Address Friends Use</span><span class="row-sub" id="lanAddrSub">Your internet address, found automatically</span></span><input type="text" class="inline-input wide" id="lanHostAddr" placeholder="auto" spellcheck="false"></div>
-          <label class="row sub-row" data-dep="lanHostOn"><span class="row-main"><span class="row-title">Share My Internet</span><span class="row-sub">Friends can use your internet as their VPN</span></span><span class="switch"><input type="checkbox" id="lanShareNet"><i></i></span></label>
-          <label class="row sub-row" data-dep="lanHostOn"><span class="row-main"><span class="row-title">Share My Home Network</span><span class="row-sub">Friends can reach your router, printers and NAS</span></span><span class="switch"><input type="checkbox" id="lanShareLan"><i></i></span></label>
-          <div class="row sub-row" data-dep="lanHostOn"><span class="row-main"><span class="row-title">Open the Port in the Router</span><span class="row-sub" id="lanUpnpSub">Uses UPnP</span></span><button class="btn tinted" id="lanUpnp">Open Port</button></div>
-        </div>
-        <div class="group-head hidden" id="lanMembersHead"><div class="section-label">Members</div><button class="link-btn" id="lanInvite">Invite a Friend…</button></div>
-        <div class="group hidden" id="lanMembers"></div>
-        <div class="footnote" id="lanHostNote">Hosting needs an internet address others can reach: a public IP with the port forwarded to this PC (Open Port does it if your router allows UPnP). Mobile internet and many home connections (CGNAT) can't host — then let a friend with a public IP host, and you join.</div>
-
-        <div class="section-label">This PC</div>
-        <div class="group">
-          <div class="row">
-            <span class="row-icon purple"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
-            <span class="row-main"><span class="row-title">LAN Adapter</span><span class="row-sub" id="lanTunSub">Lets every app reach the network addresses</span></span>
-            <button class="btn tinted elevateBtn hidden" id="lanElevate">Restart as Admin</button>
+        <div id="meshBanner"></div>
+        <div class="group"><div class="me-card" id="meshMe"></div></div>
+        <div id="meshBody"></div>
+        <details class="more-box" id="meshMore"><summary>Settings <small>name, how you connect, files, safety</small></summary>
+          <div class="group">
+            <x-input i="user" t="Your name" s="What friends see" id="meshNick" ph="Player" wide></x-input>
+            <x-select i="route" t="Way to friends" s="Automatic is best. The VPN hides your home address from friends" id="meshPath"><option value="auto">Automatic</option><option value="direct">Straight only</option><option value="vpn">Through the VPN only</option></x-select>
+            <x-switch i="users" t="Pass on traffic for friends" s="Helps two friends who can't reach each other. Encrypted, you can't read it" id="meshRelay"></x-switch>
+            <x-switch i="wifi" t="Open a port in the router" s="Makes straight connections more likely (UPnP)" id="meshUpnp"></x-switch>
+            <x-switch i="pad" t="Show what I'm playing" id="meshPresence"></x-switch>
+            <x-switch i="folder" t="Let friends open my shared folders" s="Windows file sharing, for everyone in the network" id="meshShare"></x-switch>
+            <x-switch i="monitor" t="Let friends use Remote Desktop to this PC" id="meshRdp"></x-switch>
+            <x-switch i="star" t="Send game traffic first" s="Marks packets so your router and Windows send them before downloads" id="meshPriority"></x-switch>
+            <x-input i="plug" t="Port" s="0 picks one by itself" type="number" min="0" max="65535" id="meshPort"></x-input>
+            <x-input i="steps" t="Packet size (MTU)" s="Lower it if games connect but then hang" type="number" min="1100" max="1400" id="meshMtu"></x-input>
           </div>
-          <div class="row">
-            <span class="row-icon gray"><svg viewBox="0 0 24 24"><path d="M4 12h16"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="12" r="2"/></svg></span>
-            <span class="row-main"><span class="row-title">For Apps Without the Adapter</span><span class="row-sub" id="lanPortsSub"></span></span>
+          <div class="section-label">Meeting servers</div>
+          <div class="group pad"><textarea class="hosts-area" id="meshServers" spellcheck="false" placeholder="broker.example.com:8883"></textarea></div>
+          <div class="footnote">Members find each other through these public servers, one per line. They only carry a short encrypted note; games, chat and files never go through them. They do see your internet address.</div>
+        </details>
+        <details class="more-box" id="lanOldBox"><summary>Host on your own port <small>for networks that block the usual ways; one of you needs a public address</small></summary>
+          <div id="lanBanner"></div>
+          <div class="group"><x-switch i="party" t="Networks with their own host" s="Off" sid="lanState" id="lanOn"></x-switch></div>
+          <div class="group-head"><div class="section-label">Networks you joined</div><button class="link-btn" id="lanJoin">Join with an invite</button></div>
+          <div class="group" id="lanJoined"></div>
+          <div class="section-label">Host one</div>
+          <div class="group">
+            <x-switch i="monitor" t="Host on this PC" s="Friends connect to this PC, so the internet must be able to reach it" id="lanHostOn"></x-switch>
+            <x-input in t="Network name" id="lanHostName" ph="My LAN" dep="lanHostOn" wide></x-input>
+            <x-input in t="Port" s="TCP. 443 is the hardest to block" type="number" min="1" max="65535" id="lanHostPort" dep="lanHostOn"></x-input>
+            <x-input in t="Address friends use" s="Found automatically" sid="lanAddrSub" id="lanHostAddr" ph="auto" dep="lanHostOn" wide></x-input>
+            <x-switch in t="Share my internet" s="Friends can use it as their VPN" id="lanShareNet" dep="lanHostOn"></x-switch>
+            <x-switch in t="Share my home network" s="Router, printers and storage" id="lanShareLan" dep="lanHostOn"></x-switch>
+            <x-act in t="Open the port in the router" s="Uses UPnP" sid="lanUpnpSub" id="lanUpnp" b="Open port" dep="lanHostOn"></x-act>
           </div>
-        </div>
+          <div class="group-head hidden" id="lanMembersHead"><div class="section-label">Members</div><button class="link-btn" id="lanInvite">Invite a friend</button></div>
+          <div class="group hidden" id="lanMembers"></div>
+          <div class="footnote" id="lanHostNote">Hosting needs an address others can reach: a public IP with the port forwarded to this PC. Mobile internet and many home lines share one address and can't host.</div>
+          <div class="section-label">This PC</div>
+          <div class="group">
+            <x-act i="wave" t="Network adapter" s="" sid="lanTunSub" id="lanElevate" cls="elevateBtn" b="Restart as administrator"></x-act>
+            <x-act i="plug" t="For apps without the adapter" s="" sid="lanPortsSub" id="lanRefresh" b="Check again"></x-act>
+          </div>
+        </details>
+        <div class="spacer"></div>
+      </div>
+    </section>
+
+    <!-- ================= PERFORMANCE ================= -->
+    <section class="page" data-page="perf">
+      <header class="nav"><div class="nav-title"><h1 class="large-title">Performance</h1><p>Make Windows quieter and faster. Everything here can be undone</p></div></header>
+      <div class="scroll narrow">
+        <div class="group"><div class="score"><div class="ring"><svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="40"/><circle cx="46" cy="46" r="40" id="perfRing"/></svg><b id="perfN">0</b></div><div class="score-text"><b id="perfTitle">Looking…</b><p id="perfText"></p></div><div class="score-btns"><button class="btn filled" id="perfBest">Use recommended</button><button class="btn gray" id="perfUndo"><x-i n="undo"></x-i>Undo everything</button></div></div></div>
+        <div class="section-label">Windows Update</div>
+        <div class="segmented" id="updMode"><button data-v="normal">Automatic</button><button data-v="notify">Ask before downloading</button><button data-v="pause">Pause</button><button data-v="off">Off</button></div>
+        <div class="note-card" id="updNote"></div>
+        <div id="perfGroups"></div>
+        <div class="section-label">Power plan</div>
+        <div class="group" id="powerList"></div>
+        <div class="section-label">Programs that start with Windows</div>
+        <div class="group" id="startupBox"></div>
+        <div class="section-label">Repair the network</div>
+        <div class="group" id="repairList"></div>
         <div class="spacer"></div>
       </div>
     </section>
 
     <!-- ================= TOOLS ================= -->
     <section class="page" data-page="tools">
-      <header class="nav"><h1 class="large-title">Tools</h1></header>
-      <div class="scroll narrow">
-        <div class="group-head"><div class="section-label first">Speed Test</div><div class="segmented small" id="speedVia"><button data-v="vpn">Through VPN</button><button data-v="direct">Without VPN</button></div></div>
-        <div class="group speed-card">
-          <div class="speed-gauge"><b id="speedNow">—</b><span id="speedUnit">Mbps</span><small id="speedPhase">Press Start</small></div>
-          <div class="speed-tiles">
-            <div class="stat"><span class="k">Ping</span><span class="v" id="spPing">—</span></div>
-            <div class="stat"><span class="k">Download</span><span class="v" id="spDown">—</span></div>
-            <div class="stat"><span class="k">Upload</span><span class="v" id="spUp">—</span></div>
-          </div>
-          <div class="speed-bar"><i id="speedBar"></i></div>
-          <div class="speed-go"><button class="btn filled large" id="speedStart">Start</button></div>
-        </div>
-        <div class="footnote">Measured with Cloudflare's speed test. Compare “Through VPN” with “Without VPN” to see what your server costs you.</div>
-        <div class="group hidden" id="speedHist"></div>
-
-        <div class="group-head"><div class="section-label">Compare Servers</div><div class="segmented small" id="benchBy"><button data-v="ping">Ping</button><button data-v="down">Download</button><button data-v="up">Upload</button><button data-v="voice">Voice</button></div></div>
-        <div class="group" id="benchList"></div>
-        <div class="bench-go"><span class="footnote" id="benchNote"></span><button class="btn filled" id="benchStart">Test All Servers</button></div>
-
-        <div class="section-label">Site Test</div>
-        <div class="group">
-          <div class="row"><input type="text" class="row-input" id="siteInput" placeholder="youtube.com" spellcheck="false"><button class="btn filled" id="siteGo">Test</button></div>
-        </div>
-        <div class="footnote" id="siteHint">Checks a site with and without the VPN, finds filtered DNS answers, and shows which way V2Link sends it.</div>
-        <div id="siteResult" class="hidden">
-          <div class="note-card" id="siteVerdict"></div>
-          <div class="group" id="siteRows" style="margin-top:10px"></div>
-          <div class="group" style="margin-top:10px">
-            <button class="row link plain" data-site-act="proxy"><span class="row-main"><span class="row-title">Always Use the VPN for This Site</span></span></button>
-            <button class="row link plain" data-site-act="direct"><span class="row-main"><span class="row-title">Always Connect Directly</span></span></button>
-            <button class="row danger plain" data-site-act="block"><span class="row-main"><span class="row-title">Block This Site</span></span></button>
-          </div>
-        </div>
-        <div class="spacer"></div>
-      </div>
-    </section>
-
-    <!-- ================= FIREWALL ================= -->
-    <section class="page" data-page="firewall">
-      <header class="nav">
-        <h1 class="large-title">Firewall</h1>
-        <div class="nav-actions"><button class="icon-btn" id="fwVerify" title="Show the rules V2Link created in Windows Firewall"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></button></div>
+      <header class="nav"><div class="nav-title"><h1 class="large-title">Tools</h1><p>Measure, compare and find problems</p></div>
+        <div class="nav-actions"><div class="segmented small auto" id="toolTab"><button data-v="speed">Speed</button><button data-v="servers">All servers</button><button data-v="check">Check-up</button><button data-v="services">Services</button><button data-v="site">Site</button><button data-v="ping">Ping</button><button data-v="devices">Devices</button></div></div>
       </header>
       <div class="scroll narrow">
-        <div id="fwAdmin" class="banner hidden">
-          <div class="banner-text"><b>Administrator rights needed</b><span>Windows Firewall rules and the kill switch can only be changed by an administrator.</span></div>
-          <button class="btn filled elevateBtn">Restart as Admin</button>
+        <div data-tab="speed">
+          <div class="group-head"><div class="section-label first">Speed test</div><div class="segmented small auto" id="speedVia"><button data-v="vpn">Through the VPN</button><button data-v="direct">Without it</button></div></div>
+          <div class="group speed-card">
+            <div class="dial"><canvas id="speedDial"></canvas><div class="speed-gauge"><b id="speedNow">—</b><span id="speedUnit">Mbps</span><small id="speedPhase">Ready</small></div></div>
+            <div class="speed-side">
+              <div class="speed-tiles"><div class="stat"><span class="k">Ping</span><span class="v" id="spPing">—</span></div><div class="stat"><span class="k">Download</span><span class="v" id="spDown">—</span></div><div class="stat"><span class="k">Upload</span><span class="v" id="spUp">—</span></div></div>
+              <div class="speed-bar"><i id="speedBar"></i></div>
+              <div class="speed-go"><button class="btn filled large" id="speedStart">Start</button></div>
+            </div>
+          </div>
+          <div class="group hidden" id="speedHist"></div>
         </div>
-
-        <div class="section-label first">Kill Switch</div>
-        <div class="group">
-          <label class="row">
-            <span class="row-icon red"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
-            <span class="row-main"><span class="row-title">Kill Switch</span><span class="row-sub">Only V2Link's tunnel can reach the internet while it's on</span></span>
-            <span class="switch"><input type="checkbox" class="killswitch"><i></i></span>
-          </label>
-          <label class="row sub-row">
-            <span class="row-main"><span class="row-title">Allow Local Network</span><span class="row-sub">Printers, router, file sharing</span></span>
-            <span class="switch"><input type="checkbox" id="ksLan"><i></i></span>
-          </label>
-          <label class="row sub-row">
-            <span class="row-main"><span class="row-title">Allow DNS</span><span class="row-sub">Needed when your server address is a domain name</span></span>
-            <span class="switch"><input type="checkbox" id="ksDns"><i></i></span>
-          </label>
+        <div data-tab="servers">
+          <div class="group bench-card">
+            <div class="bench-set">
+              <div><span class="k">Servers</span><select class="inline-select" id="benchFrom"></select></div>
+              <div><span class="k">Measure ping and</span><div class="chips" id="benchKinds"><button class="chip" data-k="voice" title="Voice chat and games: round trips, wobble and lost packets over UDP">Calls</button><button class="chip" data-k="down">Download</button><button class="chip" data-k="up">Upload</button></div></div>
+              <div><span class="k">At the same time</span><div class="segmented small auto" id="benchAt"><button data-v="0" title="Up to 60 together: fastest, and uses the least data">All</button><button data-v="10">10</button><button data-v="1" title="Slowest, but every number is exact">1</button></div></div>
+              <button class="btn filled large" id="benchStart">Test all</button>
+            </div>
+            <div class="speed-bar idle"><i id="benchBar"></i></div>
+            <div class="bench-note" id="benchNote"></div>
+          </div>
+          <div class="sums hidden" id="benchWin"></div>
+          <div class="group table-wrap"><table class="table bench" id="benchTable"></table><div class="empty-row hidden" id="benchEmpty">Add servers to compare them.</div></div>
+          <p class="footnote hidden" id="benchHint">Pale speeds were measured while the servers shared your line: good for comparing, lower than what you would get. The best ones were measured again, alone.</p>
+          <div class="bench-foot hidden" id="benchFoot"><button class="btn gray" id="benchCopy">Copy the results</button><button class="btn gray danger hidden" id="benchDead"></button></div>
         </div>
-        <div class="group-head"><div class="section-label">Always Allowed Apps</div><button class="link-btn" id="ksAddApp">Add App</button></div>
-        <div class="group" id="ksApps"></div>
-        <div class="footnote">These apps keep working when the kill switch blocks everything else. Turning the kill switch off restores your previous firewall settings.</div>
-
-        <div class="group-head"><div class="section-label">Blocked IP Addresses</div><button class="link-btn" id="fwAddIp">Add</button></div>
-        <div class="group" id="fwIps"></div>
-        <div class="footnote">Blocked in both directions for every app — through V2Link and outside it. Accepts 1.2.3.4, 1.2.3.0/24 or 1.2.3.4-1.2.3.40.</div>
-
-        <div class="group-head"><div class="section-label">Blocked Apps</div><button class="link-btn" id="fwAddApp">Add</button></div>
-        <div class="group" id="fwApps"></div>
-        <div class="footnote">A blocked app can't use the internet at all, connected or not.</div>
-
-        <div class="group-head"><div class="section-label">Closed Ports</div><button class="link-btn" id="fwAddPort">Add</button></div>
-        <div class="group" id="fwPorts"></div>
-        <div class="footnote">Blocks incoming connections to a port on this PC. See which ports are open in Network → Open Ports.</div>
-
-        <div class="section-label">Maintenance</div>
-        <div class="group">
-          <button class="row link plain" id="fwApply"><span class="row-main"><span class="row-title">Re-apply Firewall Rules</span></span><span class="row-value" id="fwInfo"></span></button>
-          <button class="row danger plain" id="fwReset"><span class="row-main"><span class="row-title">Remove All V2Link Firewall Rules</span></span></button>
+        <div data-tab="check">
+          <div class="group"><div class="score"><div class="score-text"><b id="checkTitle">Is everything working, and does anything leak?</b><p id="checkText">Checks your connection, your address, DNS, IPv6, the clock and Windows' proxy setting.</p></div><button class="btn filled large" id="checkStart">Check now</button></div></div>
+          <div class="group hidden" id="checkList"></div>
         </div>
-        <div class="console hidden" id="fwConsole"></div>
+        <div data-tab="services">
+          <div class="group-head"><div class="section-label first">Which services open</div><button class="btn filled" style="margin-bottom:8px" id="svcStart">Test</button></div>
+          <div class="svc-grid" id="svcGrid"></div>
+          <div class="footnote" id="svcNote">Asks each site for its front page. “Open” means it answered; an account can still be limited by country.</div>
+        </div>
+        <div data-tab="site">
+          <div class="section-label first">Why doesn't a site open?</div>
+          <div class="group"><div class="row plain"><input type="text" class="row-input" id="siteInput" placeholder="youtube.com" spellcheck="false"><button class="btn filled" id="siteGo">Test</button></div></div>
+          <div class="footnote" id="siteHint">Tries it with and without the VPN, finds fake DNS answers, and shows which way V2Link sends it.</div>
+          <div id="siteResult" class="hidden">
+            <div class="note-card" id="siteVerdict"></div>
+            <div class="group" id="siteRows" style="margin-top:10px"></div>
+            <div class="group">
+              <button class="row plain link" data-site-act="proxy"><span class="row-main"><span class="row-title">Always use the VPN for this site</span></span></button>
+              <button class="row plain link" data-site-act="direct"><span class="row-main"><span class="row-title">Always connect directly</span></span></button>
+              <button class="row plain danger" data-site-act="block"><span class="row-main"><span class="row-title">Block this site</span></span></button>
+            </div>
+          </div>
+        </div>
+        <div data-tab="ping">
+          <div class="group-head"><div class="section-label first">Ping and route</div><div class="segmented small auto" id="pingWay"><button data-v="ping">Watch the ping</button><button data-v="trace">Show the route</button></div></div>
+          <div class="group"><div class="row plain"><input type="text" class="row-input" id="pingHost" placeholder="1.1.1.1 or google.com" spellcheck="false"><button class="btn filled" id="pingGo">Start</button></div></div>
+          <div class="group" id="pingCard" style="padding:12px 14px"><div class="ping-box"><canvas id="pingChart"></canvas></div><div class="traffic-split" id="pingStats"></div></div>
+          <div class="group hidden" id="traceList"></div>
+        </div>
+        <div data-tab="devices">
+          <div class="group-head"><div class="section-label first">Who is on my network</div><button class="btn filled" style="margin-bottom:8px" id="devStart">Scan</button></div>
+          <div class="group" id="devList"><div class="empty-row">Finds phones, TVs, PCs and anything else on your Wi-Fi or cable network.</div></div>
+        </div>
         <div class="spacer"></div>
       </div>
     </section>
 
     <!-- ================= LOGS ================= -->
     <section class="page" data-page="logs">
-      <header class="nav">
-        <h1 class="large-title">Logs</h1>
-        <div class="nav-actions">
-          <button class="icon-btn" id="logCopy" title="Copy"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg></button>
-          <button class="icon-btn" id="logFolder" title="Open log folder"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg></button>
-          <button class="icon-btn" id="logClear" title="Clear logs"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
-        </div>
+      <header class="nav"><button class="icon-btn" data-go="settings" title="Back to settings"><x-i n="undo"></x-i></button><div class="nav-title"><h1 class="large-title">Logs</h1></div>
+        <div class="nav-actions"><button class="icon-btn" id="logCopy" title="Copy"><x-i n="copy"></x-i></button><button class="icon-btn" id="logFolder" title="Open the log folder"><x-i n="folder"></x-i></button><button class="icon-btn" id="logClear" title="Clear"><x-i n="trash"></x-i></button></div>
       </header>
-      <div class="scroll wide">
-        <div class="toolbar">
-          <div class="segmented" id="logSeg"><button data-v="xray">Xray Core</button><button data-v="app">V2Link</button><button data-v="lan">LAN</button><button data-v="config">Current Config</button></div>
-          <label class="check-label"><input type="checkbox" id="logFollow" checked> Auto-refresh</label>
-        </div>
+      <div class="scroll wide fill">
+        <div class="toolbar"><div class="segmented" id="logSeg"><button data-v="xray">Engine</button><button data-v="app">V2Link</button><button data-v="lan">Own-host LAN</button><button data-v="config">Current config</button></div><label class="check-label"><input type="checkbox" id="logFollow" checked> Keep updating</label></div>
         <pre class="log-view" id="logView"></pre>
       </div>
     </section>
 
     <!-- ================= SETTINGS ================= -->
     <section class="page" data-page="settings">
-      <header class="nav"><h1 class="large-title">Settings</h1></header>
-      <div class="scroll narrow">
-
-        <div class="section-label first">General</div>
-        <div class="group">
-          <label class="row">
-            <span class="row-icon green"><svg viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M6.6 7a7.5 7.5 0 1 0 10.8 0"/></svg></span>
-            <span class="row-main"><span class="row-title">Connect When V2Link Starts</span></span>
-            <span class="switch"><input type="checkbox" id="autoConnect"><i></i></span>
-          </label>
-          <label class="row">
-            <span class="row-icon indigo"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></span>
-            <span class="row-main"><span class="row-title">Start with Windows</span><span class="row-sub" id="autostartSub">Starts minimized in the tray</span></span>
-            <span class="switch"><input type="checkbox" id="autostart"><i></i></span>
-          </label>
-          <label class="row">
-            <span class="row-icon gray"><svg viewBox="0 0 24 24"><path d="M4 17h16M7 13l5-5 5 5"/></svg></span>
-            <span class="row-main"><span class="row-title">Keep Running in Tray When Closed</span><span class="row-sub">The close button hides V2Link next to the clock</span></span>
-            <span class="switch"><input type="checkbox" id="closeToTray"><i></i></span>
-          </label>
-          <label class="row">
-            <span class="row-icon gray"><svg viewBox="0 0 24 24"><path d="M5 18h14"/><path d="M12 5v9M8 10l4 4 4-4"/></svg></span>
-            <span class="row-main"><span class="row-title">Minimize to Tray</span><span class="row-sub">Minimizing hides the window instead of leaving it on the taskbar</span></span>
-            <span class="switch"><input type="checkbox" id="minimizeToTray"><i></i></span>
-          </label>
-          <label class="row">
-            <span class="row-icon blue"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 15l6-6M10 9h5v5"/></svg></span>
-            <span class="row-main"><span class="row-title">Desktop Shortcut</span><span class="row-sub">A Start menu shortcut is always created</span></span>
-            <span class="switch"><input type="checkbox" id="desktopShortcut"><i></i></span>
-          </label>
-          <div class="row">
-            <span class="row-icon orange"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6l-7-3Z"/></svg></span>
-            <span class="row-main"><span class="row-title">Administrator</span><span class="row-sub" id="adminSub"></span></span>
-            <button class="btn tinted elevateBtn" id="elevateBtn2">Restart as Admin</button>
+      <header class="nav"><div class="nav-title"><h1 class="large-title">Settings</h1></div><div class="nav-actions"><div class="search-wrap" style="width:230px"><x-i n="search"></x-i><input type="search" id="setSearch" placeholder="Search settings"></div></div></header>
+      <div class="set-wrap">
+        <nav class="set-nav" id="setNav">
+          <button data-set="general"><x-i n="gear"></x-i><span>General</span></button><button data-set="look"><x-i n="brush"></x-i><span>Look</span></button><button data-set="conn"><x-i n="shield"></x-i><span>Connection</span></button><button data-set="auto"><x-i n="star"></x-i><span>Auto server</span></button><button data-set="tun"><x-i n="monitor"></x-i><span>Whole PC mode</span></button><button data-set="filter"><x-i n="cut"></x-i><span>Anti-filtering</span></button><button data-set="privacy"><x-i n="eye"></x-i><span>Privacy</span></button><button data-set="subs"><x-i n="refresh"></x-i><span>Subscriptions</span></button><button data-set="core"><x-i n="chip"></x-i><span>Engine</span></button><button data-set="backup"><x-i n="box"></x-i><span>Backup</span></button><button data-set="about"><x-i n="info"></x-i><span>About</span></button>
+        </nav>
+        <div class="set-body" id="setBody">
+          <div class="set" data-set="general">
+            <div class="section-label">Best settings for…</div>
+            <div class="mode-cards" id="presets"></div>
+            <div class="section-label">Start</div>
+            <div class="group">
+              <x-switch i="power" t="Connect when V2Link starts" id="autoConnect"></x-switch>
+              <x-switch i="monitor" t="Start with Windows" s="Starts next to the clock" sid="autostartSub" id="autostart"></x-switch>
+              <x-switch i="wifi" t="Connect on networks I don't know" s="Turns the VPN on when this PC joins a new Wi-Fi or cable network" id="autoUnknown"></x-switch>
+              <x-act i="shield" t="Administrator" s="" sid="adminSub" id="elevateBtn2" cls="elevateBtn" b="Restart as administrator"></x-act>
+            </div>
+            <div class="section-label">Window</div>
+            <div class="group">
+              <x-switch i="x" t="Keep running when closed" s="The close button hides V2Link next to the clock" id="closeToTray"></x-switch>
+              <x-switch i="down" t="Minimize next to the clock" s="Instead of the taskbar" id="minimizeToTray"></x-switch>
+              <x-switch i="link" t="Shortcut on the desktop" id="desktopShortcut"></x-switch>
+              <x-switch i="keys" t="Ctrl + Alt + V" s="Connects or disconnects from anywhere" id="hotkey"></x-switch>
+            </div>
+            <div class="section-label">Browsers and links</div>
+            <div class="group">
+              <x-switch i="browser" t="V2Link for Chrome and Edge" s="The browser extension uses this app, no separate helper needed" sid="browserHostSub" id="browserHost"></x-switch>
+              <x-switch i="link" t="Open server links with V2Link" s="vless://, vmess://, trojan://, ss://, hysteria2:// and LAN invites" id="linkHandler"></x-switch>
+            </div>
+          </div>
+          <div class="set" data-set="look">
+            <div class="section-label">Look</div>
+            <div class="group">
+              <x-row i="moon" t="Theme"><div class="segmented small auto" id="themeSeg"><button data-v="system">Like Windows</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></x-row>
+              <x-row i="brush" t="Accent"><div class="swatches" id="accents"></div></x-row>
+              <x-row i="bolt" t="Animations" s="Automatic follows Windows and rests while a game runs"><div class="segmented small auto" id="motionSeg"><button data-v="auto">Automatic</button><button data-v="off">Off</button></div></x-row>
+              <x-switch i="eye" t="Hide my address on Home" s="Blurred until you point at it, for streams and screenshots" id="hideIp"></x-switch>
+            </div>
+          </div>
+          <div class="set" data-set="conn">
+            <div class="section-label">Connection</div>
+            <div class="group">
+              <x-row i="route" t="Mode"><div class="segmented small auto" id="modeSeg2"><button data-v="proxy">System Proxy</button><button data-v="tun">Whole PC</button><button data-v="manual">Ports Only</button></div></x-row>
+              <x-select i="double" t="Double VPN" s="First through this server, then through the one you connect to" sid="hopSub" id="hopServer"></x-select>
+              <x-switch i="stack" t="One shared connection (Mux)" s="Pages open faster on a steady line. On a line that loses packets, off is faster" id="mux"></x-switch>
+              <x-input in t="Streams per connection" type="number" min="1" max="1024" id="muxConcurrency" dep="mux"></x-input>
+              <x-switch i="refresh" t="Stand-in server" s="When your server stops answering, another one of yours takes over until it's back. Nothing is cut" id="failover"></x-switch>
+              <x-switch i="fire" t="Keep the tunnel warm" s="A tiny request every 30 seconds, so the first page isn't slow" id="keepWarm"></x-switch>
+              <x-switch i="ban" t="Block QUIC (UDP 443)" s="Browsers use TCP instead, which can help on unstable lines" id="blockQuic"></x-switch>
+              <x-switch i="lock" t="Allow unencrypted VLESS" s="For servers without TLS or REALITY. Their traffic can be read on the way" id="allowPlainVless"></x-switch>
+            </div>
+            <div class="section-label">Ports and sharing</div>
+            <div class="group">
+              <x-input i="plug" t="SOCKS5 port" type="number" min="1" max="65535" id="socksPort"></x-input>
+              <x-input i="plug" t="HTTP port" type="number" min="1" max="65535" id="httpPort"></x-input>
+              <x-switch i="wifi" t="Share with phones and other PCs" s="" sid="lanSub" id="allowLan"></x-switch>
+              <x-act i="send" t="Telegram" s="Makes Telegram Desktop use V2Link in every mode" id="setTelegram" b="Set up"></x-act>
+            </div>
+          </div>
+          <div class="set" data-set="auto">
+            <div class="section-label">Auto · Best server</div>
+            <div class="group">
+              <x-select i="star" t="Best means" s="" sid="autoBySub" id="autoBy"><option value="ping">Lowest ping</option><option value="down">Fastest download</option><option value="up">Fastest upload</option><option value="voice">Voice and games (UDP)</option></x-select>
+              <x-select i="clock" t="Check every" s="Switches when another server is clearly better" sid="autoEverySub" id="autoEvery"><option value="1">1 minute</option><option value="2">2 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></x-select>
+            </div>
+            <div class="footnote">Switching doesn't cut calls or downloads. A speed check tests all servers together and fills your line for about 15 seconds, so a longer interval saves data. While a game runs, checks wait.</div>
+          </div>
+          <div class="set" data-set="tun">
+            <div class="section-label">Whole PC mode (TUN)</div>
+            <div class="group">
+              <x-switch i="shieldok" t="Prevent DNS leaks" s="Blocks DNS that goes around the tunnel" id="tunLeak"></x-switch>
+              <x-switch i="globe" t="Tunnel IPv6 too" id="tunIpv6"></x-switch>
+              <x-switch i="bolt" t="Allow QUIC" s="Off: browsers, Claude and Discord use TCP, which is steadier through most servers" id="tunQuic"></x-switch>
+              <x-input i="steps" t="Packet size (MTU)" type="number" min="1280" max="9000" id="tunMtu"></x-input>
+              <x-link i="dns" t="DNS" s="V2Link answers every app's DNS in this mode" go="dns"></x-link>
+              <x-link i="pad" t="Voice and games" s="Choose their server on the Games page" go="games"></x-link>
+            </div>
+            <div class="footnote">Sends every app on this PC through V2Link: games, Discord, Telegram, everything. Needs administrator rights.</div>
+          </div>
+          <div class="set" data-set="filter">
+            <div class="section-label">Anti-filtering</div>
+            <div class="group">
+              <x-switch i="cut" t="Split the TLS hello (Fragment)" s="Slips past filters that read site names" id="fragment"></x-switch>
+              <x-select in t="Packets" id="fragPackets" dep="fragment"><option value="tlshello">TLS hello</option><option value="1-1">First packet</option><option value="1-3">Packets 1–3</option><option value="1-5">Packets 1–5</option></x-select>
+              <x-input in t="Length" id="fragLength" ph="100-200" dep="fragment"></x-input>
+              <x-input in t="Interval (ms)" id="fragInterval" ph="10-20" dep="fragment"></x-input>
+            </div>
+            <div class="footnote">Use it when your server is reachable but the connection never completes. It makes connecting a little slower, so leave it off otherwise.</div>
+          </div>
+          <div class="set" data-set="privacy">
+            <div class="section-label">Privacy</div>
+            <div class="group">
+              <x-switch i="ban" t="Block ads and trackers" cls="adblock"></x-switch>
+              <x-switch i="eye" t="Record visited sites" s="Shows them in Activity while you are connected, then forgets them" id="accessLog"></x-switch>
+              <x-link i="shield" t="More block lists" s="Dangerous sites, adult sites, social media, video, games" go="firewall:lists"></x-link>
+            </div>
+            <div class="section-label">Logs</div>
+            <div class="group">
+              <x-select i="term" t="Engine log" id="logLevel"><option value="error">Errors only</option><option value="warning">Warnings</option><option value="info">Info</option><option value="debug">Everything</option></x-select>
+              <x-link i="folder" t="Open the logs" go="logs"></x-link>
+            </div>
+          </div>
+          <div class="set" data-set="subs">
+            <div class="section-label">Subscriptions</div>
+            <div class="group">
+              <x-switch i="refresh" t="Update automatically" s="Every 12 hours, or as often as the provider asks" id="autoUpdate"></x-switch>
+              <x-link i="down" id="updateSubsBtn2" t="Update now" vid="subsInfo"></x-link>
+            </div>
+          </div>
+          <div class="set" data-set="core">
+            <div class="section-label">Engine</div>
+            <div class="group">
+              <x-act i="chip" t="Xray" s="" sid="coreSub" id="dlXray" b="Update"></x-act>
+              <x-act i="globe" t="Country and site lists" s="" sid="geoSub" id="dlGeo" b="Update"></x-act>
+              <x-act i="wave" t="Wintun driver" s="" sid="wintunSub" id="dlWintun" b="Download"></x-act>
+              <x-link i="folder" id="openCore" t="Open the engine folder"></x-link>
+            </div>
+            <div class="progress hidden" id="dlProgress"><div class="bar"><i></i></div><span></span></div>
+          </div>
+          <div class="set" data-set="backup">
+            <div class="section-label">Backup</div>
+            <div class="group">
+              <x-link i="up" id="exportBtn" t="Save servers, rules and settings to a file"></x-link>
+              <x-link i="down" id="importBackupBtn" t="Restore from a file" s="Backups from V2Link for Chrome work too"></x-link>
+              <button class="row danger" id="clearBtn"><span class="row-icon"><x-i n="trash"></x-i></span><span class="row-main"><span class="row-title">Delete all servers</span></span></button>
+            </div>
+          </div>
+          <div class="set" data-set="about">
+            <div class="section-label">About</div>
+            <div class="group">
+              <div class="row about"><img src="logo.svg" alt=""><span class="row-main"><span class="row-title"><b>V2Link for Windows</b></span><span class="row-sub" id="aboutVer"></span></span><button class="btn gray" id="openData">Data folder</button></div>
+              <x-act i="down" t="Updates" s="—" sid="updSub" id="updBtn" b="Check now"></x-act>
+              <x-switch in t="Check once a day" s="On GitHub" id="autoCheckUpdate"></x-switch>
+              <x-link i="globe" id="openSite" t="Website, help and source code"></x-link>
+            </div>
+            <div class="footnote">V2Link is free and open source. It is a client for your own V2Ray, Xray and Outline servers. It has no accounts and collects nothing.</div>
           </div>
         </div>
-
-        <div class="section-label">Apps &amp; Browsers</div>
-        <div class="group">
-          <label class="row">
-            <span class="row-icon purple"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></span>
-            <span class="row-main"><span class="row-title">Keyboard Shortcut</span><span class="row-sub">Ctrl + Alt + V connects or disconnects from anywhere</span></span>
-            <span class="switch"><input type="checkbox" id="hotkey"><i></i></span>
-          </label>
-          <label class="row">
-            <span class="row-icon blue"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5h8.5M8.97 13.75 4.7 6.4M15.03 13.75 10.8 21"/></svg></span>
-            <span class="row-main"><span class="row-title">V2Link for Chrome &amp; Edge</span><span class="row-sub" id="browserHostSub">The V2Link browser extension uses this app — no separate helper needed</span></span>
-            <span class="switch"><input type="checkbox" id="browserHost"><i></i></span>
-          </label>
-          <label class="row">
-            <span class="row-icon green"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span>
-            <span class="row-main"><span class="row-title">Open Server Links with V2Link</span><span class="row-sub">vless://, vmess://, trojan://, ss://, hysteria2:// links open here</span></span>
-            <span class="switch"><input type="checkbox" id="linkHandler"><i></i></span>
-          </label>
-        </div>
-
-        <div class="section-label">Connection</div>
-        <div class="group">
-          <div class="row">
-            <span class="row-icon blue"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg></span>
-            <span class="row-main"><span class="row-title">Mode</span></span>
-            <div class="segmented small" id="modeSeg2"><button data-v="proxy">System Proxy</button><button data-v="tun">TUN</button><button data-v="manual">Ports Only</button></div>
-          </div>
-          <div class="row">
-            <span class="row-icon gray"><svg viewBox="0 0 24 24"><path d="M4 12h16"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="12" r="2"/></svg></span>
-            <span class="row-main"><span class="row-title">SOCKS5 Port</span></span>
-            <input type="number" class="inline-input" id="socksPort" min="1" max="65535">
-          </div>
-          <div class="row">
-            <span class="row-icon gray"><svg viewBox="0 0 24 24"><path d="M4 12h16"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="12" r="2"/></svg></span>
-            <span class="row-main"><span class="row-title">HTTP Port</span></span>
-            <input type="number" class="inline-input" id="httpPort" min="1" max="65535">
-          </div>
-          <label class="row">
-            <span class="row-icon teal"><svg viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a14.5 14.5 0 0 1 20 0"/><path d="M12 19.5h.01"/></svg></span>
-            <span class="row-main"><span class="row-title">Share with Local Network</span><span class="row-sub" id="lanSub">Phones and other PCs can use this PC's proxy</span></span>
-            <span class="switch"><input type="checkbox" id="allowLan"><i></i></span>
-          </label>
-          <div class="row">
-            <span class="row-icon blue"><svg viewBox="0 0 24 24"><path d="M21 4 3 11l6 2 2 6 3-4 5 4 2-15Z"/><path d="m9 13 8-6"/></svg></span>
-            <span class="row-main"><span class="row-title">Telegram</span><span class="row-sub">Makes Telegram Desktop use V2Link (works in every mode)</span></span>
-            <button class="btn tinted" id="setTelegram">Set Up</button>
-          </div>
-          <label class="row">
-            <span class="row-icon red"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/></svg></span>
-            <span class="row-main"><span class="row-title">Allow Unencrypted VLESS</span><span class="row-sub">For VLESS servers without TLS or REALITY. Their traffic can be read on the way — only use servers you trust.</span></span>
-            <span class="switch"><input type="checkbox" id="allowPlainVless"><i></i></span>
-          </label>
-          <label class="row">
-            <span class="row-icon pink"><svg viewBox="0 0 24 24"><path d="M4 4l16 16"/><path d="M8 8a6 6 0 0 0 8 8M12 6a6 6 0 0 1 6 6"/></svg></span>
-            <span class="row-main"><span class="row-title">Block QUIC (UDP 443)</span><span class="row-sub">Forces browsers to use TCP; can help on unstable links</span></span>
-            <span class="switch"><input type="checkbox" id="blockQuic"><i></i></span>
-          </label>
-        </div>
-
-        <div class="section-label">Auto · Best Server</div>
-        <div class="group">
-          <div class="row">
-            <span class="row-icon green"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span>
-            <span class="row-main"><span class="row-title">Choose By</span><span class="row-sub" id="autoBySub">What “best” means when Auto picks a server</span></span>
-            <select class="inline-select" id="autoBy">
-              <option value="ping">Lowest Ping</option>
-              <option value="down">Fastest Download</option>
-              <option value="up">Fastest Upload</option>
-              <option value="voice">Voice &amp; Games (UDP)</option>
-            </select>
-          </div>
-          <div class="row">
-            <span class="row-icon gray"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg></span>
-            <span class="row-main"><span class="row-title">Check Every</span><span class="row-sub" id="autoEverySub">Auto tests the servers again and switches if another one is better</span></span>
-            <select class="inline-select" id="autoEvery">
-              <option value="1">1 minute</option>
-              <option value="2">2 minutes</option>
-              <option value="5">5 minutes</option>
-              <option value="10">10 minutes</option>
-              <option value="15">15 minutes</option>
-              <option value="30">30 minutes</option>
-              <option value="60">1 hour</option>
-            </select>
-          </div>
-        </div>
-        <div class="footnote">Switching happens without reconnecting: calls and downloads keep going. Speed checks use some data (a few MB per server each time), so a longer interval saves data.</div>
-
-        <div class="section-label">TUN Mode</div>
-        <div class="group">
-          <button class="row plain" data-go="dns">
-            <span class="row-icon purple"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg></span>
-            <span class="row-main"><span class="row-title">DNS</span><span class="row-sub">Every app's DNS is answered by V2Link in TUN mode</span></span>
-            <svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
-          </button>
-          <div class="row">
-            <span class="row-icon gray"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h6"/></svg></span>
-            <span class="row-main"><span class="row-title">MTU</span></span>
-            <input type="number" class="inline-input" id="tunMtu" min="1280" max="9000">
-          </div>
-          <label class="row">
-            <span class="row-icon indigo"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg></span>
-            <span class="row-main"><span class="row-title">Route IPv6</span></span>
-            <span class="switch"><input type="checkbox" id="tunIpv6"><i></i></span>
-          </label>
-          <label class="row">
-            <span class="row-icon green"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
-            <span class="row-main"><span class="row-title">Prevent DNS Leaks</span><span class="row-sub">Blocks DNS that bypasses the tunnel</span></span>
-            <span class="switch"><input type="checkbox" id="tunLeak"><i></i></span>
-          </label>
-          <div class="row">
-            <span class="row-icon purple"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
-            <span class="row-main"><span class="row-title">Voice &amp; Games (UDP)</span><span class="row-sub" id="udpServerSub">Discord voice, calls and online games</span></span>
-            <select class="inline-select" id="udpServer"></select>
-          </div>
-          <label class="row">
-            <span class="row-icon pink"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
-            <span class="row-main"><span class="row-title">Allow QUIC</span><span class="row-sub">Off: browsers and apps like Claude or Discord use TCP, which is steadier through most servers</span></span>
-            <span class="switch"><input type="checkbox" id="tunQuic"><i></i></span>
-          </label>
-        </div>
-        <div class="footnote">TUN sends every app on this PC through V2Link — games, Telegram, everything. It needs administrator rights.</div>
-
-        <div class="section-label">Anti-Filtering</div>
-        <div class="group">
-          <label class="row">
-            <span class="row-icon orange"><svg viewBox="0 0 24 24"><path d="M4 7h4M10 7h4M16 7h4M4 12h6M12 12h8M4 17h3M9 17h11"/></svg></span>
-            <span class="row-main"><span class="row-title">TLS Fragment</span><span class="row-sub">Splits the TLS handshake to slip past SNI filtering</span></span>
-            <span class="switch"><input type="checkbox" id="fragment"><i></i></span>
-          </label>
-          <div class="row sub-row" data-dep="fragment">
-            <span class="row-main"><span class="row-title">Packets</span></span>
-            <select class="inline-select" id="fragPackets"><option value="tlshello">TLS Hello</option><option value="1-1">First packet</option><option value="1-3">Packets 1–3</option><option value="1-5">Packets 1–5</option></select>
-          </div>
-          <div class="row sub-row" data-dep="fragment"><span class="row-main"><span class="row-title">Length</span></span><input type="text" class="inline-input" id="fragLength" placeholder="100-200"></div>
-          <div class="row sub-row" data-dep="fragment"><span class="row-main"><span class="row-title">Interval (ms)</span></span><input type="text" class="inline-input" id="fragInterval" placeholder="10-20"></div>
-          <label class="row">
-            <span class="row-icon teal"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><path d="M8 3v6M16 9v6M10 15v6"/></svg></span>
-            <span class="row-main"><span class="row-title">Fast Start (Mux)</span><span class="row-sub">One ready connection for every site, so pages open faster. Turns itself off for servers that don't support it.</span></span>
-            <span class="switch"><input type="checkbox" id="mux"><i></i></span>
-          </label>
-          <div class="row sub-row" data-dep="mux"><span class="row-main"><span class="row-title">Concurrency</span></span><input type="number" class="inline-input" id="muxConcurrency" min="1" max="1024"></div>
-          <label class="row">
-            <span class="row-icon orange"><svg viewBox="0 0 24 24"><path d="M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8Z"/></svg></span>
-            <span class="row-main"><span class="row-title">Keep Connection Warm</span><span class="row-sub">A tiny request every 30 seconds keeps the tunnel ready, so the first search isn't slow</span></span>
-            <span class="switch"><input type="checkbox" id="keepWarm"><i></i></span>
-          </label>
-        </div>
-
-        <div class="section-label">Privacy &amp; Logging</div>
-        <div class="group">
-          <label class="row">
-            <span class="row-icon green"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
-            <span class="row-main"><span class="row-title">Block Ads</span></span>
-            <span class="switch"><input type="checkbox" class="adblock"><i></i></span>
-          </label>
-          <label class="row">
-            <span class="row-icon blue"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span>
-            <span class="row-main"><span class="row-title">Record Visited Sites</span><span class="row-sub">Shows sites in Network → Sites. Stored only on this PC.</span></span>
-            <span class="switch"><input type="checkbox" id="accessLog"><i></i></span>
-          </label>
-          <div class="row">
-            <span class="row-icon gray"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M12 15h5"/></svg></span>
-            <span class="row-main"><span class="row-title">Core Log Level</span></span>
-            <select class="inline-select" id="logLevel"><option value="error">Error</option><option value="warning">Warning</option><option value="info">Info</option><option value="debug">Debug</option></select>
-          </div>
-        </div>
-
-        <div class="section-label">Subscriptions</div>
-        <div class="group">
-          <label class="row">
-            <span class="row-icon teal"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/></svg></span>
-            <span class="row-main"><span class="row-title">Auto-Update Every 12 Hours</span></span>
-            <span class="switch"><input type="checkbox" id="autoUpdate"><i></i></span>
-          </label>
-          <button class="row link plain" id="updateSubsBtn2"><span class="row-main"><span class="row-title">Update Now</span></span><span class="row-value" id="subsInfo"></span></button>
-        </div>
-
-        <div class="section-label">Core</div>
-        <div class="group">
-          <div class="row">
-            <span class="row-icon dark"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg></span>
-            <span class="row-main"><span class="row-title">Xray-core</span><span class="row-sub" id="coreSub"></span></span>
-            <button class="btn tinted" id="dlXray">Update</button>
-          </div>
-          <div class="row">
-            <span class="row-icon blue"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>
-            <span class="row-main"><span class="row-title">GeoIP &amp; GeoSite Data</span><span class="row-sub" id="geoSub"></span></span>
-            <button class="btn tinted" id="dlGeo">Update</button>
-          </div>
-          <div class="row">
-            <span class="row-icon purple"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
-            <span class="row-main"><span class="row-title">Wintun Driver</span><span class="row-sub" id="wintunSub"></span></span>
-            <button class="btn tinted" id="dlWintun">Download</button>
-          </div>
-          <button class="row link plain" id="openCore"><span class="row-main"><span class="row-title">Open Core Folder</span></span></button>
-        </div>
-        <div class="progress hidden" id="dlProgress"><div class="bar"><i></i></div><span></span></div>
-
-        <div class="section-label">Appearance</div>
-        <div class="group pad"><div class="segmented" id="themeSeg"><button data-v="system">System</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
-
-        <div class="section-label">Backup</div>
-        <div class="group">
-          <button class="row link plain" id="exportBtn"><span class="row-main"><span class="row-title">Export Servers, Rules &amp; Settings</span></span></button>
-          <button class="row link plain" id="importBackupBtn"><span class="row-main"><span class="row-title">Restore from Backup…</span></span><span class="row-value">Works with V2Link for Chrome backups</span></button>
-          <button class="row danger plain" id="clearBtn"><span class="row-main"><span class="row-title">Delete All Servers</span></span></button>
-        </div>
-
-        <div class="section-label">About</div>
-        <div class="group">
-          <div class="row about">
-            <img src="logo.svg" alt="">
-            <span class="row-main"><span class="row-title"><b>V2Link for Windows</b></span><span class="row-sub" id="aboutVer"></span></span>
-            <button class="btn gray" id="openData">Data Folder</button>
-          </div>
-          <div class="row">
-            <span class="row-icon blue"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></span>
-            <span class="row-main"><span class="row-title">Updates</span><span class="row-sub" id="updSub">—</span></span>
-            <button class="btn tinted" id="updBtn">Check Now</button>
-          </div>
-          <label class="row sub-row">
-            <span class="row-main"><span class="row-title">Check Automatically</span><span class="row-sub">Once a day, from GitHub</span></span>
-            <span class="switch"><input type="checkbox" id="autoCheckUpdate"><i></i></span>
-          </label>
-          <button class="row link plain" id="openSite"><span class="row-main"><span class="row-title">Website, Help &amp; Source Code</span></span></button>
-        </div>
-        <div class="footnote">V2Link is free and open source. It is a client for your own V2Ray, Xray and Outline servers: it has no accounts, collects nothing, and connects only to your servers — plus GitHub when it checks for updates, which you can turn off.</div>
-        <div class="spacer"></div>
       </div>
     </section>
   </main>
@@ -716,10 +650,10 @@
     <div class="sheet-body">
       <div class="drop" id="drop"><textarea id="input" spellcheck="false" placeholder="Paste links (vless://, vmess://, trojan://, ss://, ssconf://, hysteria2://, wireguard://), a subscription URL, a WireGuard .conf or an Xray JSON config. You can also drop a file here."></textarea></div>
       <div class="sheet-actions">
-        <button class="btn gray" id="pasteBtn"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>Paste</button>
-        <button class="btn gray" id="fileBtn"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M14 3v6h6"/></svg>Open File</button>
+        <button class="btn gray" id="pasteBtn"><x-i n="copy"></x-i>Paste</button>
+        <button class="btn gray" id="fileBtn"><x-i n="folder"></x-i>Open File</button>
       </div>
-      <button class="btn tinted wide-btn" id="manualBtn"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Create Manually</button>
+      <button class="btn tinted wide-btn" id="manualBtn"><x-i n="keys"></x-i>Create Manually</button>
       <div class="formats"><span>VLESS</span><span>Reality</span><span>VMess</span><span>Trojan</span><span>Shadowsocks</span><span>Outline</span><span>Hysteria2</span><span>WireGuard</span><span>Subscription</span><span>Xray JSON</span><span>SIP008</span></div>
       <div class="import-msg" id="importMsg"></div>
     </div>
@@ -775,10 +709,10 @@
         <div class="footnote">The Xray outbound for this server.</div>
       </div>
       <div class="group" style="margin-top:14px" id="edActions">
-        <button class="row link plain" id="edCopy"><span class="row-main"><span class="row-title">Copy Share Link</span></span></button>
-        <button class="row link plain" id="edQr"><span class="row-main"><span class="row-title">Show QR Code</span></span></button>
-        <button class="row link plain" id="edPing"><span class="row-main"><span class="row-title">Test Latency</span></span><span class="row-value" id="edPingVal"></span></button>
-        <button class="row link plain" id="edDup"><span class="row-main"><span class="row-title">Duplicate</span></span></button>
+        <button class="row plain link" id="edCopy"><span class="row-main"><span class="row-title">Copy Share Link</span></span></button>
+        <button class="row plain link" id="edQr"><span class="row-main"><span class="row-title">Show QR Code</span></span></button>
+        <button class="row plain link" id="edPing"><span class="row-main"><span class="row-title">Test Latency</span></span><span class="row-value" id="edPingVal"></span></button>
+        <button class="row plain link" id="edDup"><span class="row-main"><span class="row-title">Duplicate</span></span></button>
         <button class="row danger plain" id="edDel"><span class="row-main"><span class="row-title">Delete Server</span></span></button>
       </div>
     </div>
@@ -797,7 +731,7 @@
       <div class="segmented" id="ruleAction"><button data-v="proxy">VPN</button><button data-v="direct">Direct</button><button data-v="block">Block</button></div>
       <div class="group" style="margin-top:10px" id="ruleServerGroup">
         <div class="row">
-          <span class="row-icon indigo"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/></svg></span>
+          <span class="row-icon"><x-i n="globe"></x-i></span>
           <span class="row-main"><span class="row-title">Server</span></span>
           <select class="inline-select" id="ruleServer"></select>
         </div>
@@ -809,7 +743,7 @@
   <div class="sheet short" id="pickSheet">
     <div class="sheet-head"><button class="sheet-cancel" data-close>Cancel</button><div class="sheet-title" id="pickTitle">Choose App</div><button class="sheet-done" id="pickBrowse">Browse…</button></div>
     <div class="sheet-body">
-      <div class="search-wrap"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="pickSearch" placeholder="Search running apps"></div>
+      <div class="search-wrap"><x-i n="search"></x-i><input type="search" id="pickSearch" placeholder="Search running apps"></div>
       <div class="section-label">Apps Using the Network</div>
       <div class="group" id="pickList"></div>
     </div>
@@ -831,8 +765,8 @@
       <textarea class="json-area invite-area" id="invText" readonly spellcheck="false"></textarea>
       <div class="footnote" id="invHint"></div>
       <div class="group" style="margin-top:12px" id="invVpnGroup">
-        <button class="row link plain" id="invVpn"><span class="row-main"><span class="row-title">Copy as VPN Link</span><span class="row-sub">vless:// — for V2Link or any Xray app on phones, to use your internet</span></span></button>
-        <button class="row link plain" id="invVpnQr"><span class="row-main"><span class="row-title">Show VPN Link as QR Code</span><span class="row-sub">Scan it with a V2Ray / Xray app on a phone</span></span></button>
+        <button class="row plain link" id="invVpn"><span class="row-main"><span class="row-title">Copy as VPN Link</span><span class="row-sub">vless:// — for V2Link or any Xray app on phones, to use your internet</span></span></button>
+        <button class="row plain link" id="invVpnQr"><span class="row-main"><span class="row-title">Show VPN Link as QR Code</span><span class="row-sub">Scan it with a V2Ray / Xray app on a phone</span></span></button>
       </div>
     </div>
   </div>
@@ -854,17 +788,29 @@
 
   <div class="menu hidden" id="menu"></div>
   <div class="toast" id="toast"></div>
+  <div class="palette-wrap" id="palette"><div class="palette"><input type="text" id="paletteInput" placeholder="Go to a page, a setting or a server" spellcheck="false"><div class="palette-list" id="paletteList"></div></div></div>
 </div>
 
+<script src="layout.js"></script>
 <script src="i18n.js"></script>
-<script>V2I18n.start();</script>
 <script src="common.js"></script>
 <script src="parser.js"></script>
 <script src="config.js"></script>
 <script src="lan.js"></script>
 <script src="qr.js"></script>
+<script src="mapdata.js"></script>
+<script src="map.js"></script>
+<script src="fx.js"></script>
 <script src="app.js"></script>
 <script src="features.js"></script>
 <script src="bench.js"></script>
+<script src="keep.js"></script>
+<script src="guard.js"></script>
+<script src="perf.js"></script>
+<script src="games.js"></script>
+<script src="party.js"></script>
+<script src="boost.js"></script>
+<script src="extras.js"></script>
+<script src="start.js"></script>
 </body>
 </html>

@@ -13,6 +13,7 @@
     autoPool: 'all',          // Auto (best server) chooses from: 'all' | 'mine' | a subscription id
     autoBy: 'ping',           // Auto picks the server with the best: 'ping' | 'down' | 'up' | 'voice' (UDP for calls and games)
     autoEvery: 5,             // …checked every N minutes
+    failover: true,           // when the chosen server stops answering, another one carries the traffic until it is back
     udpServer: '',            // voice & games (UDP): '' = same as the main server | 'direct' = without the VPN | 'auto' = best for voice | a server id
     socksPort: 10808,
     httpPort: 10809,
@@ -215,7 +216,7 @@
   // ---- formatting ----
   function bytes(n) {
     n = Number(n) || 0;
-    if (n < 1024) return n + ' B';
+    if (n < 1024) return Math.round(n) + ' B';
     const u = ['KB', 'MB', 'GB', 'TB']; let i = -1;
     do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
     return n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0) + ' ' + u[i];

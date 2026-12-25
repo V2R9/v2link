@@ -24,6 +24,22 @@ namespace V2Link
         readonly StringBuilder _err = new StringBuilder();
         public CancellationTokenSource Cts { get; private set; } = new CancellationTokenSource();
 
+        // ---------- many servers together, or one alone ----------
+        Crowd _crowd; Dictionary<string, object> _alone;
+        /// <summary>What the running test knows at this moment.</summary>
+        public Dictionary<string, object> Live() => new Dictionary<string, object> { ["crowd"] = _crowd?.State(), ["alone"] = _alone };
+
+        public async Task<Dictionary<string, object>> Together(IEnumerable<Dictionary<string, object>> list, IEnumerable<string> kinds, int at)
+        {
+            var c = _crowd = new Crowd(list.Select(x => new KeyValuePair<string, int>(x.Str("id"), x.Int("socks"))), Cts.Token);
+            try { await c.Run(new HashSet<string>(kinds), at); return c.State(); } finally { _crowd = null; }
+        }
+        public async Task<Dictionary<string, object>> Alone(string id, int socks, IEnumerable<string> kinds, double seconds, double usual, int next)
+        {
+            try { return await Crowd.Alone(socks, new HashSet<string>(kinds), seconds, usual, next, (k, v) => _alone = new Dictionary<string, object> { ["id"] = id, ["kind"] = k, ["mbps"] = Math.Round(v, 2) }, Cts.Token); }
+            finally { _alone = null; }
+        }
+
         static string ConfigPath => Path.Combine(Paths.RunDir, "bench.json");
 
         /// <summary>Copies xray.exe to xray-test.exe when it is missing or out of date.</summary>
@@ -56,11 +72,13 @@ namespace V2Link
             Job.Add(p);
             p.BeginOutputReadLine(); p.BeginErrorReadLine();
             lock (_lock) _proc = p;
-            for (int i = 0; i < 40; i++)
+            // on a busy PC the engine needs a while; tests that start before it listens would call every server dead
+            bool ready = false;
+            for (int i = 0; i < 250 && !ready; i++)
             {
-                await Task.Delay(100);
+                await Task.Delay(80);
                 if (p.HasExited) break;
-                if (waitPort > 0 && Listening(waitPort)) break;
+                ready = waitPort <= 0 || Listening(waitPort);
             }
             try { File.Delete(ConfigPath); } catch { } // it holds server keys
             if (p.HasExited)
@@ -70,11 +88,13 @@ namespace V2Link
                 var lines = t.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0 && !x.StartsWith("Xray ") && !x.StartsWith("A unified") && !x.Contains("Reading config")).ToList();
                 throw new Exception("Server test could not start: " + (lines.Count == 0 ? "no output" : lines.Last()));
             }
+            if (!ready) { Stop(); throw new Exception("Server test could not start: the engine took too long. Try again when the PC is less busy."); }
         }
 
         public void Stop()
         {
             try { Cts.Cancel(); } catch { }
+            Crowd.Cool();
             Process p;
             lock (_lock) { p = _proc; _proc = null; }
             if (p == null) return;
@@ -96,9 +116,10 @@ namespace V2Link
 
         /// <summary>
         /// UDP round trips through a SOCKS5 port (UDP ASSOCIATE): small DNS questions to a public resolver,
-        /// the same kind of traffic as voice chat and games. Returns median, jitter and loss.
+        /// the same kind of traffic as voice chat and games. A first one opens the way; the others follow at a steady pace, like the
+        /// packets of a call, without waiting for each other. Returns median, jitter and loss.
         /// </summary>
-        public static async Task<Dictionary<string, object>> UdpPing(int socksPort, string target, int count, int timeoutMs, CancellationToken ct)
+        public static async Task<Dictionary<string, object>> UdpPing(int socksPort, string target, int count, int timeoutMs, CancellationToken ct, int gapMs = 90)
         {
             var times = new List<double>();
             int lost = 0;
@@ -120,23 +141,40 @@ namespace V2Link
                 {
                     var ip = IPAddress.Parse(target).GetAddressBytes();
                     var hdr = new byte[] { 0, 0, 0, 1, ip[0], ip[1], ip[2], ip[3], 0, 53 };
-                    var rnd = new Random();
-                    for (int i = 0; i < count && !ct.IsCancellationRequested; i++)
+                    var rnd = new Random(socksPort ^ Environment.TickCount); var clock = Stopwatch.StartNew();
+                    var sent = new Dictionary<int, double>(); var back = new SortedDictionary<int, double>(); // by number, in ms
+                    var to = new IPEndPoint(IPAddress.Loopback, relayPort); int basis = rnd.Next(1, 60000);
+                    async Task Ask(int i)
                     {
-                        if (i >= 6 && times.Count == 0) break; // no UDP through this server
                         // DNS question for a random name under example.com (never cached, always answered)
-                        var name = "v" + rnd.Next(100000, 999999);
-                        var q = new List<byte> { (byte)rnd.Next(256), (byte)rnd.Next(256), 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, (byte)name.Length };
-                        q.AddRange(Encoding.ASCII.GetBytes(name));
-                        q.Add(7); q.AddRange(Encoding.ASCII.GetBytes("example")); q.Add(3); q.AddRange(Encoding.ASCII.GetBytes("com")); q.Add(0);
-                        q.AddRange(new byte[] { 0, 1, 0, 1 });
-                        var pkt = hdr.Concat(q).ToArray();
-                        var sw = Stopwatch.StartNew();
-                        await udp.SendAsync(pkt, pkt.Length, new IPEndPoint(IPAddress.Loopback, relayPort));
-                        var recv = udp.ReceiveAsync();
-                        if (await Task.WhenAny(recv, Task.Delay(timeoutMs, ct)) == recv) { await recv; times.Add(sw.Elapsed.TotalMilliseconds); }
-                        else lost++;
-                        await Task.Delay(120, ct).ContinueWith(_ => { });
+                        var name = "v" + rnd.Next(100000, 999999); int id = basis + i;
+                        var q = new List<byte> { (byte)(id >> 8), (byte)id, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, (byte)name.Length };
+                        q.AddRange(Encoding.ASCII.GetBytes(name)); q.Add(7); q.AddRange(Encoding.ASCII.GetBytes("example")); q.Add(3); q.AddRange(Encoding.ASCII.GetBytes("com")); q.Add(0); q.AddRange(new byte[] { 0, 1, 0, 1 });
+                        var pkt = hdr.Concat(q).ToArray(); lock (sent) sent[i] = clock.Elapsed.TotalMilliseconds;
+                        await udp.SendAsync(pkt, pkt.Length, to).ConfigureAwait(false);
+                    }
+                    async Task Listen()
+                    {
+                        try
+                        {
+                            while (true)
+                            {
+                                var got = (await udp.ReceiveAsync().ConfigureAwait(false)).Buffer; double now = clock.Elapsed.TotalMilliseconds; if (got.Length < 13) continue;
+                                int i = (got[10] << 8 | got[11]) - basis; lock (sent) if (sent.TryGetValue(i, out double t0) && !back.ContainsKey(i) && now - t0 <= timeoutMs + 1500) back[i] = now - t0;
+                            }
+                        }
+                        catch (Exception) { } // the socket was closed: done
+                    }
+                    int Back() { lock (sent) return back.Count; }
+                    var ears = Listen();
+                    // the way has to be opened first; that takes a few round trips and doesn't count
+                    for (int i = 0; i < 4 && Back() == 0 && !ct.IsCancellationRequested; i++) { await Ask(i).ConfigureAwait(false); for (int w = 0; w < 45 && Back() == 0 && !ct.IsCancellationRequested; w++) await Task.Delay(20).ConfigureAwait(false); }
+                    if (Back() > 0)
+                    {
+                        const int First = 10; for (int i = 0; i < count && !ct.IsCancellationRequested; i++) { await Ask(First + i).ConfigureAwait(false); await Task.Delay(gapMs).ConfigureAwait(false); }
+                        int Got() { lock (sent) return back.Keys.Count(k => k >= First); }
+                        for (var w = Stopwatch.StartNew(); Got() < count && w.ElapsedMilliseconds < timeoutMs && !ct.IsCancellationRequested;) await Task.Delay(20).ConfigureAwait(false);
+                        lock (sent) { times.AddRange(back.Where(x => x.Key >= First && x.Value <= timeoutMs).Select(x => x.Value)); lost = sent.Keys.Count(k => k >= First) - times.Count; }
                     }
                 }
             }
