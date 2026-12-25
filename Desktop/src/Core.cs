@@ -139,13 +139,13 @@ namespace V2Link
 
             if (mode == "proxy") SysProxy.Set("127.0.0.1:" + httpPort, bypass);
             Log.Write($"Core started (mode {mode}, pid {p.Id})");
-            if (mode == "tun") { _cardSeen = false; _cardGone = 0; int pid = p.Id; var since = DateTime.UtcNow; _card = new System.Threading.Timer(_ => { try { WatchCard(pid, since); } catch (Exception e) { Log.Error("Core.Card", e); } }, null, 2000, 2500); }
+            if (mode == "tun") { _cardSeen = false; _cardGone = 0; _cardAt = DateTime.UtcNow; int pid = p.Id; var since = DateTime.UtcNow; _card = new System.Threading.Timer(_ => { try { WatchCard(pid, since); } catch (Exception e) { Log.Error("Core.Card", e); } }, null, 2000, 2500); }
         }
 
         // ---------- the virtual network card of Whole PC mode ----------
         [DllImport("iphlpapi.dll", CharSet = CharSet.Unicode)] static extern int ConvertInterfaceAliasToLuid(string alias, out ulong luid);
         [DllImport("iphlpapi.dll")] static extern int GetIfEntry2(IntPtr row);
-        public const string CardName = "V2Link"; System.Threading.Timer _card; bool _cardSeen; int _cardGone;
+        public static string CardName = "V2Link"; System.Threading.Timer _card; bool _cardSeen; int _cardGone; DateTime _cardAt;
         /// <summary>The engine runs, but its network card is gone: programs are online without the VPN, or not at all.</summary>
         public event Action CardLost;
 
@@ -167,8 +167,9 @@ namespace V2Link
         }
         void WatchCard(int pid, DateTime since)
         {
-            if (Mode != "tun" || Pid != pid) return; if (CardUp(CardName)) { _cardSeen = true; _cardGone = 0; return; }
-            if (!_cardSeen ? DateTime.UtcNow - since < TimeSpan.FromSeconds(60) : ++_cardGone < 2) return; // on a busy PC it takes its time to appear
+            if (Mode != "tun" || Pid != pid) return; var now = DateTime.UtcNow; bool slept = now - _cardAt > TimeSpan.FromSeconds(12); _cardAt = now; if (slept) _cardGone = -4; // the PC has just woken up: its cards need some seconds
+            if (CardUp(CardName)) { _cardSeen = true; _cardGone = Math.Min(0, _cardGone); return; }
+            if (!_cardSeen ? now - since < TimeSpan.FromSeconds(60) : ++_cardGone < 3) return; // on a busy PC it takes its time to appear
             _card?.Dispose(); _card = null; Log.Write(_cardSeen ? "The virtual network card has disappeared" : "The virtual network card did not appear"); CardLost?.Invoke();
         }
 
