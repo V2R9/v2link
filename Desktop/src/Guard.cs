@@ -80,11 +80,11 @@ namespace V2Link
 
         static bool Enforcing => _mode == "ask" || _mode == "lock";
         static bool NeedsEngine { get { lock (L) return Enforcing || Held.Count > 0 || Rules.Values.Any(r => !r.Expired && r.Action != "allow"); } }
-        static readonly HashSet<string> Held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        /// <summary>Keeps these programs offline until the list changes (weak internet mode). Never written to disk.</summary>
-        public static void Hold(IEnumerable<string> paths)
+        static readonly HashSet<string> Held = new HashSet<string>(StringComparer.OrdinalIgnoreCase); static readonly Dictionary<string, string[]> Holders = new Dictionary<string, string[]>();
+        /// <summary>Keeps these programs offline until the list changes. Every part of V2Link that asks for it ("weak" internet mode, "blocked" apps) has its own list. Never written to disk.</summary>
+        public static void Hold(string who, IEnumerable<string> paths)
         {
-            lock (L) { var now = new HashSet<string>(paths.Where(File.Exists), StringComparer.OrdinalIgnoreCase); if (now.SetEquals(Held)) return; Held.Clear(); Held.UnionWith(now); }
+            lock (L) { Holders[who] = paths.Where(File.Exists).ToArray(); var now = new HashSet<string>(Holders.Values.SelectMany(x => x), StringComparer.OrdinalIgnoreCase); if (now.SetEquals(Held)) return; Held.Clear(); Held.UnionWith(now); }
             Apply();
         }
 
@@ -555,6 +555,11 @@ namespace V2Link
             if (Math.Abs(Environment.TickCount - _at) >= 3000 && _busy == 0) Task.Run(() => Refresh());
             return "";
         }
+
+        /// <summary>The same for a question that can wait: Windows' list is read again every eight seconds at most.</summary>
+        public static string Later(string ip) => _map.TryGetValue(ip, out var n) ? n : Math.Abs(Environment.TickCount - _at) < 8000 ? "" : Of(ip);
+        /// <summary>Reads Windows' list again, unless that was a moment ago.</summary>
+        public static void Read() { if (Math.Abs(Environment.TickCount - _at) >= 3000) Refresh(); }
 
         public static void Fill(IDictionary<string, object> row)
         {

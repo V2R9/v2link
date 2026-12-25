@@ -35,6 +35,7 @@ V2Link is **not** a VPN service. It connects to servers you own or rent, and giv
 **Your PC**
 
 - **Firewall that asks:** close the internet for everything and approve each program yourself, for once, for a while or for good. Block apps, addresses, ports, ads, and whole groups of sites; kill switch
+- **Activity:** which apps are online, how fast and how much each one uses, and where it goes. One switch keeps an app offline, also after its updates and while V2Link is closed
 - **Performance:** pause or stop Windows Update, turn off background recording, tips and tracking, repair the network. Every switch remembers what was there before and can be undone
 - **Games:** finds your installed games, boosts the PC while one runs, and shows the ping to game regions around the world with and without the VPN
 - **LAN Party:** a private network for playing LAN games with friends over the internet. No account and no server; invite with a link. Chat, shared folders and Remote Desktop included

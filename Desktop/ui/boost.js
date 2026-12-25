@@ -166,7 +166,7 @@ async function diagnose() {
   if (card && card.tuning >= 0 && card.tuning < 3) diagAdd('bad', 'Windows limits every download', 'Its receive window was switched off, probably by an “optimizer”. On a line with a high ping that costs most of the speed.', ['Repair', async () => { if (await needAdmin('Repairing this')) { await api('cardTuning'); } }]);
   const mtu = main ? await api('linksMtu', { id: main }).catch(() => null) : null;
   if (mtu && mtu.mtu < mtu.card) diagAdd('bad', `Packets are too large for this line (${mtu.card}, only ${mtu.mtu} fits)`, 'Some sites hang half-loaded because of this.', ['Repair', async () => { if (await needAdmin('Changing the packet size')) await api('linksMtuSet', { id: main, mtu: mtu.mtu }); }]);
-  const live = (await api('liveUse').catch(() => [])) || [], eat = live.filter((x) => x.rate > 60000).slice(0, 3);
+  const live = ((await api('liveUse').catch(() => null)) || { rows: [] }).rows, eat = live.filter((x) => x.rate > 60000).slice(0, 3);
   if (eat.length) diagAdd('mid', `${eat.map((x) => x.name).join(', ')} ${eat.length === 1 ? 'is' : 'are'} busy right now`, `About ${speed(eat.reduce((a, x) => a + x.rate, 0))}. See below to hold them.`);
   diag.busy = false; $('diagStart').disabled = false; $('diagStart').textContent = 'Check again'; renderDiag();
 }
@@ -243,14 +243,13 @@ async function tuneRun() {
 }
 
 // ---------- who uses it now ----------
-async function liveLoad() {
-  if (rt.page !== 'boost' || document.hidden) return;
-  const list = (await api('liveUse').catch(() => [])) || [], top = Math.max(20000, ...list.map((x) => x.rate)), held = new Set(WK().on && WK().hold ? weakApps().map((p) => p.toLowerCase()) : []);
-  $('liveList').innerHTML = list.slice(0, 7).map((x) => `<div class="row use-row" data-path="${esc(x.path)}">${appIcon(x.path, x.name)}<span class="row-main"><span class="row-title">${esc(x.name)}</span><span class="bar"><i style="width:${Math.max(2, x.rate / top * 100)}%;background:var(--accent)"></i></span></span><span class="row-value num">${speed(x.rate)}</span><button class="btn gray small" data-hold ${/\\(v2link[^\\]*|xray)\.exe$/i.test(x.path) ? 'disabled' : ''}>${held.has(x.path.toLowerCase()) ? 'On hold' : 'Hold 1 hour'}</button></div>`).join('') || '<div class="empty-row">Nothing noticeable. Your line is free.</div>';
-  $('liveNote').textContent = 'about, download and upload together';
-  $$('[data-hold]', $('liveList')).forEach((b) => { b.onclick = async () => { if (!(await needAdmin('Keeping an app offline'))) return; guardDecide(b.closest('[data-path]').dataset.path, 'block', 60); }; });
-  loadIcons(list.map((x) => x.path));
+async function liveLoad() { if (rt.page !== 'boost' || document.hidden) return; const r = await api('liveUse').catch(() => null); if (r) { rt.live = r; liveShow(); } }
+function liveShow() {
+  const r = rt.live; if (!r) return; const list = r.rows.slice(0, 7), top = Math.max(20000, ...list.map((x) => x.rate)), held = new Set(WK().on && WK().hold ? weakApps().map((p) => p.toLowerCase()) : []); loadIcons(list.map((x) => x.path));
+  calmList($('liveList'), list, (x) => programKey(x.path), (x) => `<div class="row use-row" data-path="${esc(x.path)}">${appIcon(x.path, x.name)}<span class="row-main"><span class="row-title">${esc(x.name)}</span><span class="bar"><i style="width:${(r.exact ? x.down / top * 100 : Math.max(2, x.rate / top * 100)).toFixed(1)}%"></i><i style="width:${(r.exact ? x.up / top * 100 : 0).toFixed(1)}%"></i></span></span><span class="row-value num">${r.exact ? `↓ ${speed(x.down)}<br>↑ ${speed(x.up)}` : speed(x.rate)}</span><button class="btn gray small" data-hold ${isFixed(x.path) || held.has(x.path.toLowerCase()) ? 'disabled' : ''}>${held.has(x.path.toLowerCase()) ? 'waits' : 'Pause 1 h'}</button></div>`, { empty: '<div class="empty-row">Nothing uses much right now.</div>' });
+  $('liveNote').textContent = r.exact ? 'download and upload' : 'about, download and upload together';
 }
+$('liveList').onclick = async (e) => { const b = e.target.closest('[data-hold]'); if (b && (await needAdmin('Keeping an app offline'))) guardDecide(b.closest('[data-path]').dataset.path.split('|')[0], 'block', 60); };
 async function roadLoad() { if (!rt.road) { rt.lanes = {}; return; } const r = await api('roadGet').catch(() => null); if (r) { rt.lanes = Object.fromEntries((r.lanes || []).map((l) => [l.id, l])); } }
 
 // ---------- network card ----------

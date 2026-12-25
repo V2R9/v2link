@@ -17,50 +17,75 @@ using System.Threading.Tasks;
 namespace V2Link
 {
     /// <summary>
-    /// How much data each program used, counted by V2Link while it runs. (Windows keeps numbers too, but books everything that goes
-    /// through a VPN under the VPN program.) It adds up the socket traffic of every program that is online, a few seconds at a time.
+    /// How much data each program used, day by day, counted while V2Link runs. (Windows keeps numbers too, but books everything
+    /// that goes through a VPN under the VPN program.) As administrator the numbers are exact: see Traffic. Without these rights
+    /// they are an estimate from what a program moved through its sockets while it had a connection to the internet.
     /// </summary>
     static class DataUse
     {
-        static readonly object L = new object(); static Dictionary<string, Dictionary<string, long>> _days; static Timer _timer; static int _busy; static long _saved; static readonly LiveUse.Meter Count = new LiveUse.Meter();
-        static string FilePath => Path.Combine(Paths.DataDir, "usage.json");
+        sealed class Sum { public long Down, Up, About; } // About: how much of it was only estimated
+        static readonly object L = new object(); static Dictionary<string, Dictionary<string, Sum>> _days; static Timer _timer; static int _busy, _asked; static long _saved; static readonly LiveUse.Meter Count = new LiveUse.Meter(); static (long rx, long tx) _cards;
+        static string FilePath => Path.Combine(Paths.DataDir, "data.json");
         static string Day(int back) => DateTime.Today.AddDays(-back).ToString("yyyy-MM-dd");
 
         public static void Start()
         {
             lock (L)
             {
-                if (_timer != null) return; _days = new Dictionary<string, Dictionary<string, long>>();
-                try { if (File.Exists(FilePath)) foreach (var d in Json.Obj(File.ReadAllText(FilePath)) ?? new Dictionary<string, object>()) if (string.CompareOrdinal(d.Key, Day(35)) >= 0 && d.Value is Dictionary<string, object> v) _days[d.Key] = v.ToDictionary(x => x.Key, x => Convert.ToInt64(x.Value), StringComparer.OrdinalIgnoreCase); } catch (Exception e) { Log.Error("DataUse.Load", e); }
-                _timer = new Timer(_ => { if (Interlocked.Exchange(ref _busy, 1) == 1) return; try { Tick(); } catch (Exception e) { Log.Error("DataUse", e); } finally { _busy = 0; } }, null, 3000, 4000);
+                if (_timer != null) return; _days = new Dictionary<string, Dictionary<string, Sum>>();
+                try { if (File.Exists(FilePath)) foreach (var d in Json.Obj(File.ReadAllText(FilePath)) ?? new Dictionary<string, object>()) if (string.CompareOrdinal(d.Key, Day(35)) >= 0 && d.Value is Dictionary<string, object> v) _days[d.Key] = v.ToDictionary(x => x.Key, x => { var a = ((x.Value as IEnumerable) ?? new object[0]).Cast<object>().Select(Convert.ToInt64).ToArray(); return new Sum { Down = a.ElementAtOrDefault(0), Up = a.ElementAtOrDefault(1), About = a.ElementAtOrDefault(2) }; }, StringComparer.OrdinalIgnoreCase); } catch (Exception e) { Log.Error("DataUse", e); }
+                // counted by an older version, which took a program's work on the disk for internet traffic
+                foreach (var old in new[] { "usage.json", "usage.json.bak" }) try { File.Delete(Path.Combine(Paths.DataDir, old)); } catch (Exception e) { Log.Error("DataUse", e); }
+                _timer = new Timer(_ => { if (Interlocked.Exchange(ref _busy, 1) == 1) return; try { Tick(); } catch (Exception e) { Log.Error("DataUse", e); } finally { _busy = 0; } }, null, 500, 4000);
             }
         }
 
         static void Tick()
         {
-            var used = Count.Take(LiveUse.Online()); if (used.Count == 0) return;
+            if (!Traffic.Running && (_asked == 0 || Environment.TickCount - _asked > 60000)) { _asked = Environment.TickCount | 1; Traffic.Start(); }
+            bool exact = Traffic.Running; var used = exact ? Traffic.Take() : Estimate(); if (used.Count == 0) return;
             lock (L)
             {
-                var day = Day(0); if (!_days.TryGetValue(day, out var d)) _days[day] = d = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-                foreach (var u in used) { if (Own.IsMatch(u.Key)) continue; d.TryGetValue(u.Key, out var n); d[u.Key] = n + u.Value.bytes; }
+                var day = Day(0); if (!_days.TryGetValue(day, out var d)) { _days[day] = d = new Dictionary<string, Sum>(StringComparer.OrdinalIgnoreCase); foreach (var old in _days.Keys.Where(x => string.CompareOrdinal(x, Day(35)) < 0).ToList()) _days.Remove(old); }
+                foreach (var u in used) { if (!d.TryGetValue(u.Key, out var x)) d[u.Key] = x = new Sum(); x.Down += u.Value.down; x.Up += u.Value.up; if (!exact) x.About += u.Value.down + u.Value.up; }
                 if (Environment.TickCount - _saved > 60000 || _saved == 0) { _saved = Environment.TickCount; Save(); }
             }
         }
-        static readonly Regex Own = new Regex(@"\\(xray|xray-test|v2link[^\\]*)\.exe$", RegexOptions.IgnoreCase); // they carry what the others use
-        public static bool IsOwn(string path) => Own.IsMatch(path);
-        static void Save() { try { Sys.WriteAtomic(FilePath, Json.Stringify(_days.ToDictionary(x => x.Key, x => (object)x.Value.Where(v => v.Value > 100000).ToDictionary(v => v.Key, v => (object)v.Value)))); } catch (Exception e) { Log.Error("DataUse.Save", e); } }
-        public static void Stop() { lock (L) { if (_timer == null) return; _timer.Dispose(); _timer = null; Save(); } }
 
-        /// <summary>{ since, rows: [{ path, name, bytes, days: [oldest … today] }] } for today (1) or the last days.</summary>
+        /// <summary>Without administrator rights: what the programs with a connection moved, and all of them together never more than the network cards did.</summary>
+        static Dictionary<string, (long down, long up)> Estimate()
+        {
+            var res = new Dictionary<string, (long, long)>(StringComparer.OrdinalIgnoreCase); var used = Count.Take(LiveUse.Online()).Where(x => x.Value.bytes > 0 && !IsOwn(x.Key)).ToList();
+            var c = Links.All(); long rx = c.Sum(l => l.Rx), tx = c.Sum(l => l.Tx), down = Math.Max(0, rx - _cards.rx), up = Math.Max(0, tx - _cards.tx); bool first = _cards.rx + _cards.tx == 0; _cards = (rx, tx); if (first || down + up == 0) return res;
+            double all = used.Sum(x => (double)x.Value.bytes), part = all > down + up ? (down + up) / all : 1, share = (double)down / (down + up);
+            foreach (var u in used) { double n = u.Value.bytes * part; res[u.Key] = ((long)(n * share), (long)(n * (1 - share))); }
+            return res;
+        }
+
+        static readonly Regex Own = new Regex(@"\\(xray|xray-test|v2link[^\\]*)\.exe$", RegexOptions.IgnoreCase); // they carry what the others use
+        public static bool IsOwn(string path) => path != null && Own.IsMatch(path);
+        static void Save() { try { Sys.WriteAtomic(FilePath, Json.Stringify(_days.ToDictionary(x => x.Key, x => (object)x.Value.Where(v => v.Value.Down + v.Value.Up > 20000).ToDictionary(v => v.Key, v => (object)new[] { v.Value.Down, v.Value.Up, v.Value.About })))); } catch (Exception e) { Log.Error("DataUse", e); } }
+        public static void Stop() { lock (L) { if (_timer == null) return; _timer.Dispose(); _timer = null; Save(); } Traffic.Stop(); }
+
+        /// <summary>{ since, exact, rows: [{ path, name, file, down, up, bytes, about, days: [oldest … today] }] } for today (1) or the last days.</summary>
         public static Dictionary<string, object> Get(int days)
         {
             days = Math.Max(1, Math.Min(31, days)); var keys = Enumerable.Range(0, days).Select(i => Day(days - 1 - i)).ToArray();
             lock (L)
             {
-                var sum = new Dictionary<string, long[]>(StringComparer.OrdinalIgnoreCase);
-                for (int i = 0; i < days; i++) if (_days != null && _days.TryGetValue(keys[i], out var d)) foreach (var x in d) { if (!sum.TryGetValue(x.Key, out var r)) sum[x.Key] = r = new long[days]; r[i] += x.Value; }
-                return new Dictionary<string, object> { ["since"] = _days == null || _days.Count == 0 ? null : _days.Keys.Min(), ["rows"] = sum.OrderByDescending(x => x.Value.Sum()).Take(200).Select(x => (object)new Dictionary<string, object> { ["path"] = x.Key, ["name"] = File.Exists(x.Key) ? Guard.NameOf(x.Key) : Path.GetFileNameWithoutExtension(x.Key), ["bytes"] = x.Value.Sum(), ["days"] = x.Value }).ToArray() };
+                var sum = new Dictionary<string, (Sum all, long[] days)>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < days; i++) if (_days != null && _days.TryGetValue(keys[i], out var d)) foreach (var x in d) { if (!sum.TryGetValue(x.Key, out var r)) sum[x.Key] = r = (new Sum(), new long[days]); r.all.Down += x.Value.Down; r.all.Up += x.Value.Up; r.all.About += x.Value.About; r.days[i] += x.Value.Down + x.Value.Up; }
+                return new Dictionary<string, object> { ["since"] = _days == null || _days.Count == 0 ? null : _days.Keys.Min(), ["exact"] = Traffic.Running, ["rows"] = sum.OrderByDescending(x => x.Value.all.Down + x.Value.all.Up).Take(200).Select(x => (object)new Dictionary<string, object> { ["path"] = x.Key, ["name"] = Programs.Name(x.Key), ["file"] = Path.GetFileName(Programs.PathOf(x.Key)), ["down"] = x.Value.all.Down, ["up"] = x.Value.all.Up, ["bytes"] = x.Value.all.Down + x.Value.all.Up, ["about"] = x.Value.all.About > (x.Value.all.Down + x.Value.all.Up) / 20, ["days"] = x.Value.days }).ToArray() };
             }
+        }
+
+        /// <summary>{ exact, apps: { path: [down now, up now, down today, up today] } }: bytes per second and bytes of every program that used something today.</summary>
+        public static Dictionary<string, object> Now()
+        {
+            var rates = Traffic.Running ? Traffic.Rates() : LiveUse.Rates(); var res = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            lock (L) if (_days != null && _days.TryGetValue(Day(0), out var d)) foreach (var x in d.OrderByDescending(v => v.Value.Down + v.Value.Up).Take(250)) { rates.TryGetValue(x.Key, out var r); res[x.Key] = new[] { (long)r.down, (long)r.up, x.Value.Down, x.Value.Up }; }
+            foreach (var r in rates) if (!res.ContainsKey(r.Key) && !IsOwn(r.Key)) res[r.Key] = new[] { (long)r.Value.down, (long)r.Value.up, 0L, 0L };
+            return new Dictionary<string, object> { ["exact"] = Traffic.Running, ["apps"] = res, ["names"] = res.Keys.ToDictionary(k => k, k => (object)Programs.Name(k)) };
         }
     }
 
@@ -94,10 +119,10 @@ namespace V2Link
             using (var gate = new SemaphoreSlim(45)) await Task.WhenAll(Enumerable.Range(1, 30).SelectMany(t => Enumerable.Range(0, 3).Select(async k => { await gate.WaitAsync(); try { var e = await Links.PingAsync(me, to, 1500, 32, false, t); lock (hops) (hops[t] = hops[t] ?? new List<Links.Echo>()).Add(e); } finally { gate.Release(); } })));
             var rows = new List<object>(); int last = Enumerable.Range(1, 30).FirstOrDefault(t => hops[t].Any(h => h.Ok)); if (last == 0) last = Enumerable.Range(1, 30).LastOrDefault(t => hops[t].Any(h => h.From != null && h.Status == 11013));
             IPAddress At(int t) => hops[t].Where(h => h.Ok || h.Status == 11013).Select(h => h.From).FirstOrDefault(x => x != null);
-            var names = Enumerable.Range(1, last).Select(t => At(t)).Where(x => x != null).Distinct().ToDictionary(x => x, x => Dns.GetHostEntryAsync(x)); await Task.WhenAny(Task.WhenAll(names.Values), Task.Delay(1500)); foreach (var n in names.Values) _ = n.ContinueWith(x => x.Exception);
+            var names = Enumerable.Range(1, last).Select(t => At(t)).Where(x => x != null).Distinct().ToList(); var look = NetStat.ReverseDns(names.Select(x => x.ToString())); await Task.WhenAny(look, Task.Delay(3000)); var called = look.Status == TaskStatus.RanToCompletion ? look.Result : new Dictionary<string, object>();
             for (int t = 1; t <= last; t++)
             {
-                var ok = hops[t].Where(h => h.Ok || h.Status == 11013).ToList(); var ip = At(t); string name = ip != null && names[ip].Status == TaskStatus.RanToCompletion ? names[ip].Result.HostName : null; if (name == ip?.ToString()) name = null;
+                var ok = hops[t].Where(h => h.Ok || h.Status == 11013).ToList(); var ip = At(t); string name = ip == null ? null : called.Str(ip.ToString()); if (name == "" || name == ip?.ToString()) name = null;
                 rows.Add(new Dictionary<string, object> { ["n"] = t, ["ip"] = ip?.ToString(), ["name"] = name, ["cc"] = ip == null ? "" : GeoIp.Lookup(ip), ["ms"] = ok.Count > 0 ? (object)ok.Min(h => h.Ms) : null, ["lost"] = 3 - ok.Count });
             }
             return new Dictionary<string, object> { ["ip"] = to.ToString(), ["reached"] = last > 0 && hops[last].Any(h => h.Ok), ["hops"] = rows };

@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -30,6 +31,52 @@ namespace V2Link
             // drop process cache entries that are gone
             if (Procs.Count > 600) Procs.Clear();
             return list;
+        }
+
+        static readonly HashSet<string> Over = new HashSet<string> { "TIME_WAIT", "CLOSED", "DELETE_TCB", "LAST_ACK", "CLOSING", "FIN_WAIT1", "FIN_WAIT2", "CLOSE_WAIT" };
+
+        /// <summary>
+        /// The same for the window, shorter and clearer: without connections that are over and without what V2Link's own programs do
+        /// among themselves. Their connections to one address are one entry with a count. Short-lived UDP ports (every program opens
+        /// one to ask something) are only a list of numbers.
+        /// </summary>
+        public static Dictionary<string, object> Page()
+        {
+            var list = new List<object>(256); var own = new Dictionary<string, Dictionary<string, object>>(); var udp = new HashSet<int>();
+            foreach (var c in Snapshot())
+            {
+                int pid = c.Int("pid"), lp = c.Int("lp"); if (pid == 0 || Over.Contains(c.Str("s"))) continue; string path = c.Str("path"), ra = c.Str("ra"); bool mine = DataUse.IsOwn(path), listen = c.Str("s") == "LISTEN";
+                if (c.Str("p") == "UDP") { if (lp >= 49152) { if (!mine) udp.Add(lp); continue; } }
+                else if (mine && !listen)
+                {
+                    if (ra.StartsWith("127.") || ra == "::1") continue; var k = pid + " " + ra + " " + c.Int("rp");
+                    if (own.TryGetValue(k, out var o)) { o["count"] = (int)o["count"] + 1; continue; } own[k] = c; c["count"] = 1;
+                }
+                var key = Programs.Key(pid, path); c["key"] = string.IsNullOrEmpty(key) ? c.Str("n") : key; c["name"] = string.IsNullOrEmpty(key) ? pid == 4 ? "Windows (kernel)" : Path.GetFileNameWithoutExtension(c.Str("n")) : Programs.Name(key); if (mine) c["own"] = true; var s = Programs.Services(pid); if (s.Count > 0) c["svc"] = string.Join(", ", s.Select(x => x.title)); list.Add(c);
+            }
+            return new Dictionary<string, object> { ["list"] = list, ["udp"] = udp.ToArray() };
+        }
+
+        /// <summary>Which process has a local port open: by "t" or "u" and the port.</summary>
+        public static Dictionary<string, int> Owners() { var r = new Dictionary<string, int>(); foreach (var c in Snapshot()) { int pid = c.Int("pid"); if (pid != 0) r[(c.Str("p") == "UDP" ? "u" : "t") + c.Int("lp")] = pid; } return r; }
+
+        [StructLayout(LayoutKind.Sequential)] struct Row4 { public uint State, La, Lp, Ra, Rp; }
+        [DllImport("iphlpapi.dll")] static extern uint SetTcpEntry(ref Row4 row);
+        /// <summary>Ends the open connections of these programs (IPv4; Windows Firewall takes care of the rest). Needs administrator rights.</summary>
+        public static int Close(HashSet<string> paths)
+        {
+            int size = 0, closed = 0; GetExtendedTcpTable(IntPtr.Zero, ref size, false, 2, 5, 0); var buf = Marshal.AllocHGlobal(size += 4096);
+            try
+            {
+                if (GetExtendedTcpTable(buf, ref size, false, 2, 5, 0) != 0) return 0; int n = Marshal.ReadInt32(buf);
+                for (int i = 0; i < n; i++)
+                {
+                    var at = buf + 4 + i * 24; if (Marshal.ReadInt32(at) == 2) continue; var path = Proc(Marshal.ReadInt32(at + 20)).Path; if (string.IsNullOrEmpty(path) || !paths.Contains(path)) continue;
+                    var row = new Row4 { State = 12 /*DELETE_TCB*/, La = (uint)Marshal.ReadInt32(at + 4), Lp = (uint)Marshal.ReadInt32(at + 8), Ra = (uint)Marshal.ReadInt32(at + 12), Rp = (uint)Marshal.ReadInt32(at + 16) }; if (SetTcpEntry(ref row) == 0) closed++;
+                }
+            }
+            finally { Marshal.FreeHGlobal(buf); }
+            return closed;
         }
 
         static void Add(List<Dictionary<string, object>> list, string proto, string state, IPAddress la, int lp, IPAddress ra, int rp, int pid)
@@ -60,7 +107,7 @@ namespace V2Link
             else if (pid == 4) { p.Name = "System"; p.Path = ""; }
             else
             {
-                p.Path = ImagePath(pid) ?? "";
+                p.Path = ImagePath(pid) ?? Programs.ImageOf(pid);
                 if (p.Path.Length > 0) p.Name = System.IO.Path.GetFileName(p.Path);
                 else
                 {
@@ -199,34 +246,42 @@ namespace V2Link
             catch { return ""; }
         }
 
-        // ---------- reverse DNS (cached) ----------
-        static readonly ConcurrentDictionary<string, string> Rdns = new ConcurrentDictionary<string, string>();
+        // ---------- names of addresses ----------
+        static readonly ConcurrentDictionary<string, string> Rdns = new ConcurrentDictionary<string, string>(); static long _noNames = -1;
+        [DllImport("dnsapi.dll", CharSet = CharSet.Unicode)] static extern int DnsQuery_W(string name, ushort type, uint options, IntPtr extra, out IntPtr records, IntPtr reserved);
+        [DllImport("dnsapi.dll")] static extern void DnsRecordListFree(IntPtr list, int type);
 
-        public static async Task<Dictionary<string, object>> ReverseDns(IEnumerable<string> ips)
+        /// <summary>
+        /// The name a program asked for is the best one, and Windows remembers those. An address nobody asked for by name is looked up
+        /// backwards, at the DNS server only: the usual way also asks every device at home, several times for each address, and while
+        /// a VPN is on every one of these questions keeps a connection open for minutes.
+        /// </summary>
+        /// quick: only what Windows knows already
+        public static async Task<Dictionary<string, object>> ReverseDns(IEnumerable<string> ips, bool quick = false)
         {
-            var tasks = new List<Task>();
-            var result = new ConcurrentDictionary<string, object>();
-            foreach (var ip in ips)
-            {
-                if (Rdns.TryGetValue(ip, out var known)) { result[ip] = known; continue; }
-                if (!IPAddress.TryParse(ip, out var addr)) continue;
-                tasks.Add(Task.Run(async () =>
+            var res = new ConcurrentDictionary<string, object>(); var left = new List<string>(); var list = ips.Distinct().Where(x => IPAddress.TryParse(x, out _)).Take(300).ToList(); await Task.Run(() => DnsNames.Read());
+            foreach (var ip in list) { var n = DnsNames.Of(ip); if (n.Length > 0) res[ip] = Rdns[ip] = n; else if (Rdns.TryGetValue(ip, out var known)) res[ip] = known; else left.Add(ip); }
+            if (quick || left.Count == 0 || (_noNames > 0 && Clock.ElapsedMilliseconds < _noNames)) return new Dictionary<string, object>(res);
+            int late = 0, ok = 0; using (var gate = new System.Threading.SemaphoreSlim(4))
+                await Task.WhenAll(left.Take(24).Select(async ip =>
                 {
-                    string name = "";
+                    await gate.WaitAsync();
                     try
                     {
-                        var t = Dns.GetHostEntryAsync(addr);
-                        if (await Task.WhenAny(t, Task.Delay(2500)) == t && t.Status == TaskStatus.RanToCompletion)
-                            name = t.Result.HostName == ip ? "" : t.Result.HostName;
+                        if (late >= 4 && ok == 0) return; var t = Task.Factory.StartNew(() => Backwards(IPAddress.Parse(ip)), TaskCreationOptions.LongRunning);
+                        if (await Task.WhenAny(t, Task.Delay(2500)) == t && t.Status == TaskStatus.RanToCompletion) { System.Threading.Interlocked.Increment(ref ok); res[ip] = Rdns[ip] = t.Result; } else System.Threading.Interlocked.Increment(ref late);
                     }
-                    catch { }
-                    Rdns[ip] = name;
-                    result[ip] = name;
+                    finally { gate.Release(); }
                 }));
-                if (tasks.Count >= 24) break;
-            }
-            await Task.WhenAll(tasks);
-            return new Dictionary<string, object>(result);
+            _noNames = late >= 4 && ok == 0 ? Clock.ElapsedMilliseconds + 600000 : -1; // this DNS server doesn't answer such questions: leave it alone for ten minutes
+            return new Dictionary<string, object>(res);
+        }
+        static readonly Stopwatch Clock = Stopwatch.StartNew();
+        static string Backwards(IPAddress a)
+        {
+            var b = a.GetAddressBytes(); Array.Reverse(b); var name = b.Length == 4 ? string.Join(".", b) + ".in-addr.arpa" : string.Join(".", b.Select(x => $"{x & 15:x}.{x >> 4:x}")) + ".ip6.arpa";
+            if (DnsQuery_W(name, 12 /*PTR*/, 0x8C0 /*no hosts file, no NetBIOS, nobody at home*/, IntPtr.Zero, out var list, IntPtr.Zero) != 0 || list == IntPtr.Zero) return "";
+            try { for (var r = list; r != IntPtr.Zero; r = Marshal.ReadIntPtr(r)) if (Marshal.ReadInt16(r, 2 * IntPtr.Size) == 12) return Marshal.PtrToStringUni(Marshal.ReadIntPtr(r, 2 * IntPtr.Size + 16)) ?? ""; return ""; } finally { DnsRecordListFree(list, 1); }
         }
 
         [DllImport("iphlpapi.dll")] static extern uint GetExtendedTcpTable(IntPtr table, ref int size, bool order, int af, int cls, uint reserved);

@@ -57,12 +57,15 @@ namespace V2Link
                 case "clearLogs":
                     foreach (var f in new[] { Core.ErrorLog, Log.File, Core.AccessLog }) Core.Empty(f); _accessOffset = 0;
                     return true;
-                case "access": return ReadAccess();
+                case "access": return await Task.Run(() => ReadAccess());
 
                 // ---------- network ----------
-                case "conns": return await Task.Run(() => NetStat.Snapshot());
+                case "conns": return await Task.Run(() => NetStat.Page());
+                case "appsNow": return await Task.Run(() => DataUse.Now());
+                case "running": return await Task.Run(() => Programs.All());
+                case "programInfo": return await Task.Run(() => { var k = a.Str("path", ""); return (object)new Dictionary<string, object> { ["files"] = Programs.ServiceOf(k).Length > 0 ? new string[0] : Programs.Files(k).Select(Path.GetFileName).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), ["name"] = Programs.Name(k), ["needed"] = Programs.Essential(k), ["own"] = DataUse.IsOwn(Programs.PathOf(k)), ["pids"] = Programs.Running(k) }; });
                 case "geo": return a.Strings("ips").Distinct().ToDictionary(ip => ip, ip => (object)GeoIp.Lookup(ip));
-                case "rdns": return await NetStat.ReverseDns(a.Strings("ips"));
+                case "rdns": return await NetStat.ReverseDns(a.Strings("ips"), a.Bool("quick"));
                 case "icons": return a.Strings("paths").Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(p => p, p => (object)NetStat.Icon(p));
                 case "appInfo":
                     {
@@ -142,10 +145,19 @@ namespace V2Link
                 // ---------- processes ----------
                 case "endProcess":
                     {
-                        int pid = a.Int("pid");
-                        if (pid <= 4 || pid == Process.GetCurrentProcess().Id || pid == Core.I.Pid) throw new Exception("This process can't be ended here.");
-                        using (var p = Process.GetProcessById(pid)) p.Kill();
-                        return true;
+                        // a list of processes of one program; a Windows service is stopped the proper way
+                        var pids = a.ContainsKey("pids") ? a.List("pids").Select(Convert.ToInt32).ToList() : new List<int> { a.Int("pid") }; int me = Process.GetCurrentProcess().Id;
+                        if (pids.Any(x => x <= 4)) throw new Exception("This is Windows itself. It can't be ended."); if (pids.Any(x => x == me || x == Core.I.Pid)) throw new Exception("This is V2Link itself. Use Quit in the menu of its tray icon.");
+                        return await Task.Run(() =>
+                        {
+                            Exception last = null; int done = 0;
+                            foreach (var pid in pids)
+                                try { if (Programs.StopService(pid)) { done++; continue; } using (var p = Process.GetProcessById(pid)) { p.Kill(); p.WaitForExit(4000); } done++; }
+                                catch (ArgumentException) { done++; } // it has already ended
+                                catch (Win32Exception e) { last = new Exception(e.NativeErrorCode == 5 ? "Windows doesn't allow ending this program" + (Sys.IsAdmin ? "." : " without administrator rights.") : e.Message); }
+                                catch (Exception e) { last = e; }
+                            if (done == 0 && last != null) throw last; return (object)done;
+                        });
                     }
                 case "reveal":
                     {
@@ -218,7 +230,7 @@ namespace V2Link
                 case "linksMtu": return await Task.Run(() => Links.PathMtu(a.Str("id")));
                 case "linksMtuSet": await Task.Run(() => Links.SetMtu(a.Str("id"), a.Int("mtu"))); return true;
                 case "wifiAround": return await Task.Run(() => Wifi.Around(a.Str("id")));
-                case "liveUse": return await Task.Run(() => LiveUse.Top(LiveUse.Online()));
+                case "liveUse": return await Task.Run(() => LiveUse.Top());
                 case "weakSet": return await Task.Run(() => WeakMode.Set(a.Bool("pause"), a.Strings("hold")));
                 case "cardGet": return await Task.Run(() => Card.Get(a.Str("id")));
                 case "cardPower": await Task.Run(() => Card.Power(a.Str("id"), a.Bool("full"))); return true;
@@ -317,7 +329,7 @@ namespace V2Link
                 ["autostart"] = Autostart(),
                 ["desktopShortcut"] = Bundle.HasDesktopLink,
                 ["killSwitch"] = Firewall.KillSwitchOn,
-                ["user"] = Environment.UserName, ["loop"] = Road.LoopName, ["region"] = Region(), // Windows' "Country or region" setting (no network needed)
+                ["pid"] = Process.GetCurrentProcess().Id, ["user"] = Environment.UserName, ["loop"] = Road.LoopName, ["region"] = Region(), // Windows' "Country or region" setting (no network needed)
                 ["link"] = LinkHandler.FromArgs((_form.StartArgs ?? "").Split(' ')), // V2Link was opened with a link
                 ["browserHost"] = NativeHost.Registered(),
                 ["linkHandler"] = LinkHandler.IsOurs("vless"),
@@ -341,6 +353,32 @@ namespace V2Link
             ["since"] = Core.I.Running ? (object)(long)(Core.I.StartedAt - new DateTime(1970, 1, 1)).TotalMilliseconds : null,
         };
 
+        static readonly System.Text.RegularExpressions.Regex Asked = new System.Text.RegularExpressions.Regex(@"^(\S+ \S+) from (?:(?:tcp|udp):)?\[?[^\]\s]+?\]?:(\d+) accepted (?:(tcp|udp):)?(\S+) \[(?:(\S+) (?:->|>>) )?(\S+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
+        /// <summary>"example.com:443", "//example.com:443", "[2001:db8::1]:443" or "http://example.com/page" → the site and its port.</summary>
+        static bool Place(string to, out string host, out int port)
+        {
+            host = ""; port = 0; if (to.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) { to = to.Substring(7).Split('/', '?', '#')[0]; if (to.LastIndexOf(':') <= to.LastIndexOf(']')) to += ":80"; }
+            to = to.TrimStart('/'); int c = to.LastIndexOf(':'); if (c < 1 || !int.TryParse(to.Substring(c + 1), out port)) return false; host = to.Substring(0, c).Trim('[', ']').ToLowerInvariant(); return host.Length > 0;
+        }
+
+        /// <summary>
+        /// What programs asked the engine for: [{ p, lp, host, port, out, n, path }]. V2Link's own questions and checks are left out,
+        /// and so are those that only look for devices in the home network.
+        /// </summary>
+        static object[] Requests(string[] lines)
+        {
+            var list = new List<object>(); Dictionary<string, int> owners = null;
+            foreach (var line in lines)
+            {
+                var m = Asked.Match(line); if (!m.Success) continue; string p = m.Groups[3].Value == "udp" ? "udp" : "tcp", by = m.Groups[5].Value, way = m.Groups[6].Value; int lp = int.Parse(m.Groups[2].Value); if (!Place(m.Groups[4].Value, out var host, out int port)) continue;
+                if (by.StartsWith("probe") || way.EndsWith("dns-out") || way == "api" || host.StartsWith("ff0") || host == "255.255.255.255" || System.Text.RegularExpressions.Regex.IsMatch(host, @"^(22[4-9]|23\d)\.\d+\.\d+\.\d+$")) continue;
+                if (owners == null) owners = NetStat.Owners(); if (!owners.TryGetValue((p == "udp" ? "u" : "t") + lp, out int pid)) pid = Traffic.PidOf(p == "udp", lp); var path = pid > 4 ? NetStat.ImagePath(pid) ?? "" : ""; if (DataUse.IsOwn(path)) continue;
+                long t = DateTime.TryParseExact(line.Substring(0, 19), "yyyy/MM/dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var at) ? new DateTimeOffset(at).ToUnixTimeMilliseconds() : 0; var key = Programs.Key(pid, path);
+                list.Add(new Dictionary<string, object> { ["t"] = t, ["p"] = p, ["lp"] = lp, ["host"] = host, ["port"] = port, ["out"] = way, ["n"] = Path.GetFileName(path), ["path"] = key, ["name"] = path.Length > 0 ? Programs.Name(key) : "", ["cc"] = IPAddress.TryParse(host, out var ip) ? GeoIp.Lookup(ip) : "", ["site"] = ip != null ? DnsNames.Later(host) : "" });
+            }
+            return list.ToArray();
+        }
+
         object ReadAccess()
         {
             var path = Core.AccessLog;
@@ -359,8 +397,7 @@ namespace V2Link
                     if (last < 0) return new object[0];
                     _accessOffset = start + last + 1;
                     if (_accessOffset > 1024 * 1024) { Core.Empty(path); _accessOffset = 0; } // it only has to reach the window
-                    var text = Encoding.UTF8.GetString(buf, 0, last);
-                    return text.Split('\n').Where(l => l.Contains(" accepted ")).Select(l => (object)l.TrimEnd('\r')).ToArray();
+                    return Requests(Encoding.UTF8.GetString(buf, 0, last).Split('\n'));
                 }
             }
             catch { return new object[0]; }

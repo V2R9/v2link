@@ -301,18 +301,17 @@
     <!-- ================= ACTIVITY ================= -->
     <section class="page" data-page="network">
       <header class="nav"><div class="nav-title"><h1 class="large-title">Activity</h1><p>What is online on this PC, and where it goes</p></div>
-        <div class="nav-actions"><button class="icon-btn" id="pauseBtn" title="Pause live updates"><x-i n="pause"></x-i></button><button class="icon-btn" id="refreshConns" title="Refresh"><x-i n="refresh"></x-i></button></div>
+        <div class="nav-actions"><div class="search-wrap"><x-i n="search"></x-i><input type="search" id="netSearch" placeholder="App, address, site or country"></div><button class="icon-btn" id="pauseBtn" title="Pause live updates"><x-i n="pause"></x-i></button><button class="icon-btn" id="refreshConns" title="Refresh"><x-i n="refresh"></x-i></button></div>
       </header>
       <div class="scroll wide fill">
         <div class="summary" id="netSummary"></div>
         <div class="toolbar">
-          <div class="segmented" id="netView"><button data-v="conns">Connections</button><button data-v="apps">Apps</button><button data-v="sites">Sites</button><button data-v="usage">Data used</button><button data-v="ports">Open ports</button></div>
-          <div class="search-wrap grow"><x-i n="search"></x-i><input type="search" id="netSearch" placeholder="App, address, site or country"></div>
-          <div class="segmented small" id="netFilter"><button data-v="all">All</button><button data-v="vpn">VPN</button><button data-v="direct">Direct</button><button data-v="blocked">Blocked</button></div>
-          <div class="segmented small hidden" id="usageDays"><button data-v="1">Today</button><button data-v="7">7 days</button><button data-v="30">30 days</button></div>
+          <div class="segmented" id="netView"><button data-v="apps">Apps</button><button data-v="conns">Connections</button><button data-v="sites">Sites</button><button data-v="usage">Data used</button><button data-v="ports">Open ports</button></div>
+          <div class="segmented small push" id="netFilter"><button data-v="all">All</button><button data-v="vpn">VPN</button><button data-v="direct">Direct</button><button data-v="blocked">Blocked</button></div>
+          <div class="segmented small push hidden" id="usageDays"><button data-v="1">Today</button><button data-v="7">7 days</button><button data-v="30">30 days</button></div>
         </div>
-        <div class="group table-wrap"><table class="table" id="netTable"></table></div>
-        <div class="footnote" id="netNote"></div>
+        <div class="group table-wrap calm"><table class="table" id="netTable"></table></div>
+        <div class="footnote net-note" id="netNote"></div>
         <div class="spacer"></div>
       </div>
     </section>
@@ -801,7 +800,9 @@
 <script src="mapdata.js"></script>
 <script src="map.js"></script>
 <script src="fx.js"></script>
+<script src="calm.js"></script>
 <script src="app.js"></script>
+<script src="activity.js"></script>
 <script src="features.js"></script>
 <script src="bench.js"></script>
 <script src="keep.js"></script>

@@ -15,8 +15,8 @@ namespace V2Link
     /// </summary>
     static class Firewall
     {
-        public const string Group = "V2Link";
-        public const string KsGroup = "V2Link Kill Switch";
+        public static readonly string Group = "V2Link" + Paths.Suffix; // the test copy never touches the real rules
+        public static readonly string KsGroup = "V2Link Kill Switch" + Paths.Suffix;
         const int IN = 1, OUT = 2, BLOCK = 0, ALLOW = 1, ANY = 256, ALL_PROFILES = 0x7FFFFFFF;
 
         static string KsFile => Path.Combine(Paths.DataDir, "killswitch.json");
@@ -30,53 +30,71 @@ namespace V2Link
             if (!Sys.IsAdmin) throw new Exception("Firewall changes need administrator rights. Use “Restart as Administrator”.");
         }
 
-        /// <summary>Replaces every rule in the V2Link group with the given lists.</summary>
+        static List<string> _ips, _apps; static List<Dictionary<string, object>> _ports; static System.Threading.Timer _again; static string _files = "";
+
+        /// <summary>Makes the rules in the V2Link group match the given lists. Rules that are already right stay untouched.</summary>
         /// ips: IPs / CIDRs / ranges to block (both directions)
-        /// apps: program paths whose internet access is blocked
+        /// apps: programs whose internet access is blocked: a path, or "path|service" for one of Windows' services
         /// ports: [{port, proto}] inbound ports to close
-        public static int Sync(List<string> ips, List<string> apps, List<Dictionary<string, object>> ports)
+        /// returns { rules, missing: [apps that are gone], off: Windows Firewall is switched off }
+        public static Dictionary<string, object> Sync(List<string> ips, List<string> apps, List<Dictionary<string, object>> ports)
         {
             Need();
             lock (L)
             {
-                var pol = Policy();
-                RemoveGroup(pol, Group);
-                int n = 0;
+                _ips = ips; _apps = apps; _ports = ports; var pol = Policy(); var want = new Dictionary<string, Action>(); var missing = new List<string>(); var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                void Rule(string name, int dir, string content, Action<dynamic> set)
+                {
+                    uint h = 2166136261; foreach (char ch in dir + content.ToLowerInvariant()) h = (h ^ ch) * 16777619; // the same content always gets the same name
+                    var full = $"V2Link · {name} [{h:x8}]"; want[full] = () => Add((object)pol, full, dir, BLOCK, set);
+                }
                 // Windows accepts up to ~1000 addresses per rule; chunk to be safe
                 var valid = ips.Select(NormalizeAddress).Where(x => x != null).Distinct().ToList();
                 for (int i = 0; i < valid.Count; i += 400)
                 {
                     var chunk = string.Join(",", valid.Skip(i).Take(400));
-                    string suffix = valid.Count > 400 ? $" ({i / 400 + 1})" : "";
-                    Add((object)pol, $"V2Link · Blocked IPs out{suffix}", OUT, BLOCK, r => r.RemoteAddresses = chunk);
-                    Add((object)pol, $"V2Link · Blocked IPs in{suffix}", IN, BLOCK, r => r.RemoteAddresses = chunk);
-                    n += 2;
+                    Rule("Blocked IPs out", OUT, chunk, r => r.RemoteAddresses = chunk); Rule("Blocked IPs in", IN, chunk, r => r.RemoteAddresses = chunk);
                 }
-                foreach (var app in apps.Distinct(StringComparer.OrdinalIgnoreCase))
+                foreach (var key in apps.Distinct(StringComparer.OrdinalIgnoreCase))
                 {
-                    if (!File.Exists(app)) continue;
-                    var name = Path.GetFileName(app);
-                    Add((object)pol, $"V2Link · Block {name} out", OUT, BLOCK, r => r.ApplicationName = app);
-                    Add((object)pol, $"V2Link · Block {name} in", IN, BLOCK, r => r.ApplicationName = app);
-                    n += 2;
+                    if (Programs.Essential(key)) continue; // without these Windows has no internet at all
+                    var path = Programs.PathOf(key);
+                    if (Programs.ServiceOf(key).Length > 0)
+                    {
+                        foreach (var svc in Programs.ServiceOf(key).Split(',')) Rule($"Block {svc} out", OUT, path + "|" + svc, r => { r.ApplicationName = path; r.serviceName = svc; });
+                        continue;
+                    }
+                    var list = Programs.Files(path); if (list.Count == 0) missing.Add(key);
+                    foreach (var app in list) if (files.Add(app)) { var name = Path.GetFileName(app); Rule($"Block {name} out", OUT, app, r => r.ApplicationName = app); Rule($"Block {name} in", IN, app, r => r.ApplicationName = app); }
                 }
                 foreach (var p in ports)
                 {
                     int port = p.Int("port");
                     if (port <= 0 || port > 65535) continue;
                     var proto = (p.Str("proto", "TCP") ?? "TCP").ToUpperInvariant();
-                    foreach (var pr in proto == "ANY" ? new[] { "TCP", "UDP" } : new[] { proto })
-                    {
-                        Add((object)pol, $"V2Link · Close port {pr} {port}", IN, BLOCK, r =>
-                        {
-                            r.Protocol = pr == "UDP" ? 17 : 6;
-                            r.LocalPorts = port.ToString();
-                        });
-                        n++;
-                    }
+                    foreach (var pr in proto == "ANY" ? new[] { "TCP", "UDP" } : new[] { proto }) Rule($"Close port {pr} {port}", IN, pr + port, r => { r.Protocol = pr == "UDP" ? 17 : 6; r.LocalPorts = port.ToString(); });
                 }
-                Log.Write($"Firewall synced: {n} rules");
-                return n;
+                var have = new HashSet<string>(); var gone = new List<string>();
+                foreach (dynamic r in pol.Rules) try { if ((string)r.Grouping == Group) { string n = r.Name; if (want.ContainsKey(n) && (bool)r.Enabled && have.Add(n)) continue; gone.Add(n); } } catch { }
+                foreach (var n in gone) try { pol.Rules.Remove(n); if (want.ContainsKey(n)) have.Remove(n); } catch (Exception e) { Log.Error("Firewall.Remove", e); }
+                int added = 0; foreach (var w in want) if (!have.Contains(w.Key)) { w.Value(); added++; }
+                bool off = false; try { int now = pol.CurrentProfileTypes; foreach (int one in new[] { 1, 2, 4 }) if ((now & one) != 0 && !(bool)pol.FirewallEnabled[one]) off = true; } catch (Exception e) { Log.Error("Firewall.State", e); }
+                // Windows Firewall is switched off: V2Link's own filter keeps the programs offline, for as long as V2Link runs
+                try { Guard.Hold("blocked", off ? files : (IEnumerable<string>)new string[0]); } catch (Exception e) { Log.Error("Firewall.Hold", e); }
+                int cut = added > 0 && files.Count > 0 ? NetStat.Close(files) : 0; _files = string.Join("|", files);
+                if (added + gone.Count > 0) Log.Write($"Firewall: {want.Count} rules, {added} new, {gone.Count} removed" + (cut > 0 ? $", {cut} open connections ended" : "") + (off ? ". Windows Firewall is switched off" : ""));
+                if (_again == null) _again = new System.Threading.Timer(_ => { try { Again(); } catch (Exception e) { Log.Error("Firewall.Again", e); } }, null, 300000, 300000);
+                return new Dictionary<string, object> { ["rules"] = want.Count, ["missing"] = missing, ["off"] = off };
+            }
+        }
+
+        /// <summary>A blocked program that was updated has a new folder: it stays blocked there too.</summary>
+        static void Again()
+        {
+            lock (L)
+            {
+                if (_apps == null || _apps.Count == 0) return; var files = new HashSet<string>(_apps.Where(a => Programs.ServiceOf(a).Length == 0).SelectMany(Programs.Files), StringComparer.OrdinalIgnoreCase);
+                if (string.Join("|", files) != _files) Sync(_ips, _apps, _ports);
             }
         }
 

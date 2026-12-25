@@ -42,8 +42,7 @@ const rt = {
   info: {}, connected: false, busy: false, since: null, mode: '', pid: 0,
   ip: null, loc: null, ping: null, serverIps: new Set(),
   stats: null, lastStats: null, lastStatsAt: 0, up: 0, down: 0, hist: [],
-  conns: [], connsAt: 0, paused: false, sites: new Map(), icons: {}, rdns: {},
-  netView: 'conns', netFilter: 'all', sortKey: null, sortAsc: false,
+  conns: [], paused: false, sites: new Map(), icons: {}, rdns: {},
   editing: null, ruleDraft: null, logView: 'xray',
 };
 
@@ -186,7 +185,6 @@ function go(target) {
   markNav();
   rt.page = page;
   if (was !== page && pages[was] && pages[was].hide) pages[was].hide();
-  if (page === 'network') { if (tab) rt.netView = tab; refreshConns(true); renderNetwork(); }
   if (page === 'home') { renderHome(); refreshConns(true); }
   if (page === 'logs') refreshLog();
   if (page === 'firewall') renderFirewall();
@@ -288,15 +286,16 @@ const coreOptions = () => ({ dnsVpn: rt.dnsVpn, hostIps: rt.hostIps || {}, pins:
 /** one after the other: two at the same moment would number their servers alike */
 function applyLive(p, force) { const run = () => applyNow(p, force); return (rt.live = (rt.live || Promise.resolve()).then(run, run)); }
 async function applyNow(p, force) {
-  if (!rt.runCfg || rt.runDns !== dnsKey()) return false;
-  const q = running(p), other = q.id !== rt.runId; if (!!q.auto !== !!rt.connPool) return false;
+  const no = (why) => { rt.why = why; return false; };
+  if (!rt.runCfg || rt.runDns !== dnsKey()) return no(rt.runCfg ? 'the DNS settings changed' : 'it is still starting');
+  const q = running(p), other = q.id !== rt.runId; if (!!q.auto !== !!rt.connPool) return no('Auto was turned on or off');
   const named = (S().rules || []).some((r) => r.enabled !== false && r.action === 'proxy' && r.serverId && !rt.runCfg.outbounds.some((o) => o.tag === 'srv-' + r.serverId));
   if (other) await Promise.all(poolOf(q).map((m) => refreshDynamic(m)));
   if (named || other) { await resolveServerHosts(q); await fetchPins(q); }
   let c, next;
   for (let k = 0; ; k++) {
-    try { next = JSON.parse(JSON.stringify(V2Config.buildConfig(state, q.auto ? { ...q, pool: rt.connPool || q.pool } : q, coreOptions()))); c = V2Config.livePlan(rt.runCfg, next, rt.names || {}, (rt.gen || 1) + 1, force); } catch (e) { return false; }
-    if (!c) return false;
+    try { next = JSON.parse(JSON.stringify(V2Config.buildConfig(state, q.auto ? { ...q, pool: rt.connPool || q.pool } : q, coreOptions()))); c = V2Config.livePlan(rt.runCfg, next, rt.names || {}, (rt.gen || 1) + 1, force); } catch (e) { return no(e.message); }
+    if (!c) return no('changed: ' + [...new Set([...Object.keys(rt.runCfg), ...Object.keys(next)])].filter((x) => JSON.stringify(rt.runCfg[x]) !== JSON.stringify(next[x])).join(', '));
     if (c.same) break;
     rt.gen = (rt.gen || 1) + 1; // also after a failed try: half of it may have arrived
     try { await api('reroute', { apiPort: apiPort(), routing: JSON.stringify({ routing: c.routing }), add: c.add.length ? JSON.stringify({ outbounds: c.add }) : '', remove: c.remove }); break; }
@@ -314,7 +313,7 @@ async function applyNow(p, force) {
   return true;
 }
 /** live when possible, with a new start otherwise */
-async function renew(p) { try { if (await applyLive(p)) return { live: true, since: rt.since, pid: rt.pid, mode: rt.mode }; } catch (e) { console.warn('live change', e.message); } return startCore(p); }
+async function renew(p) { try { if (await applyLive(p)) return { live: true, since: rt.since, pid: rt.pid, mode: rt.mode }; } catch (e) { rt.why = e.message; console.warn('live change', e.message); } api('note', { msg: `The engine has to start again (${String(rt.why || '').slice(0, 160)})` }).catch(() => {}); return startCore(p); }
 function startArgs(p) {
   const s = S();
   rt.udpPool = s.udpServer === 'auto' ? udpProfiles() : [];
@@ -397,8 +396,8 @@ function reconnectSoon() {
     if (!rt.connected || rt.busy) return;
     const p = activeProfile();
     if (!p) return;
-    try { if (await applyLive(p)) return; } catch (e) { console.warn('live change', e.message); } // the core didn't take it: start it again
-    if (!rt.connected || rt.busy) return;
+    try { if (await applyLive(p)) return; } catch (e) { rt.why = e.message; console.warn('live change', e.message); } // the core didn't take it: start it again
+    if (!rt.connected || rt.busy) return; api('note', { msg: `The engine has to start again (${String(rt.why || '').slice(0, 160)})` }).catch(() => {});
     rt.busy = true; render();
     try {
       const r = await startCore(p);
@@ -1401,24 +1400,17 @@ async function pickApp(title, cb, onCancel) {
   $('pickSearch').value = '';
   openSheet('pickSheet');
   if (!rt.conns.length) await refreshConns(true);
-  renderPick();
+  renderPick(); loadRunning();
 }
 function renderPick() {
   const q = $('pickSearch').value.trim().toLowerCase();
-  const apps = new Map();
-  for (const c of rt.conns) {
-    if (!c.path) continue;
-    const k = c.path.toLowerCase();
-    if (!apps.has(k)) apps.set(k, { name: c.n, path: c.path, count: 0 });
-    apps.get(k).count++;
-  }
-  const list = [...apps.values()].filter((a) => !q || a.name.toLowerCase().includes(q) || a.path.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
-  loadIcons(list.map((a) => a.path));
-  $('pickList').innerHTML = list.map((a) => `<button class="row pick-row" data-path="${esc(a.path)}" data-name="${esc(a.name)}">${appIcon(a.path, a.name)}
-    <span class="row-main"><span class="row-title">${esc(a.name)}</span><span class="row-sub">${esc(a.path)}</span></span><span class="row-value">${a.count}</span></button>`).join('')
-    || '<div class="empty-row">No apps found. Use Browse… to pick a program.</div>';
-  $$('.pick-row').forEach((b) => b.addEventListener('click', () => { const cb = pickCb; pickCb = null; closeSheets(); cb && cb({ name: b.dataset.name, path: b.dataset.path }); }));
+  const apps = new Map(); for (const c of rt.conns) if (c.path && !c.own && !c.key.includes('|')) { const k = c.path.toLowerCase(), a = apps.get(k) || { name: c.n, title: c.name, path: c.path }; apps.set(k, a); }
+  for (const r of rt.running || []) if (!r.key.includes('|') && !apps.has(r.key.toLowerCase())) apps.set(r.key.toLowerCase(), { name: exeOf(r.key), title: r.name, path: r.key });
+  for (const key of Object.keys((rt.usage || {}).apps || {})) if (key.includes('\\') && !key.includes('|') && !apps.has(key.toLowerCase())) apps.set(key.toLowerCase(), { name: exeOf(key), title: rt.usage.names[key] || exeOf(key), path: key });
+  const list = [...apps.values()].filter((a) => !q || `${a.title} ${a.path}`.toLowerCase().includes(q)).sort((a, b) => a.title.localeCompare(b.title)); loadIcons(list.map((a) => a.path));
+  calmList($('pickList'), list, (a) => a.path.toLowerCase(), (a) => `<button class="row pick-row" data-path="${esc(a.path)}" data-name="${esc(a.name)}" data-title="${esc(a.title)}">${appIcon(a.path, a.name)}<span class="row-main"><span class="row-title">${esc(a.title)}</span><span class="row-sub">${esc(a.path)}</span></span></button>`, { hold: !q, empty: '<div class="empty-row">No apps found. Use Browse… to pick a program.</div>' });
 }
+$('pickList').onclick = (e) => { const b = e.target.closest('.pick-row'); if (!b) return; const cb = pickCb; pickCb = null; closeSheets(); cb && cb({ name: b.dataset.name, title: b.dataset.title, path: b.dataset.path }); };
 $('pickSearch').addEventListener('input', renderPick);
 $('pickBrowse').onclick = async () => {
   const f = await api('pickFile', { filter: 'Programs|*.exe|All files|*.*', text: false });
@@ -1426,338 +1418,6 @@ $('pickBrowse').onclick = async () => {
   const cb = pickCb; pickCb = null; closeSheets();
   cb && cb({ name: f.name, path: f.path });
 };
-
-// =====================================================================
-// Network monitor
-// =====================================================================
-const isLoop = (ip) => /^127\./.test(ip) || ip === '::1';
-const TUN_ADDRS = new Set([V2Config.TUN_V4, V2Config.TUN_V6]);
-
-function classify(c) {
-  const s = S();
-  const fw = state.firewall;
-  if (c.s === 'LISTEN' || (c.p === 'UDP')) return 'listen';
-  if (fw.apps.some((a) => a.enabled !== false && a.path && a.path.toLowerCase() === String(c.path).toLowerCase())) return 'blocked';
-  if (c.ra && fw.ips.some((x) => x.enabled !== false && ipInRule(c.ra, x.value))) return 'blocked';
-  if (rt.connected && c.pid === rt.pid) return rt.serverIps.has(c.ra) ? 'tunnel' : (isLoop(c.ra) ? 'local' : 'xdirect');
-  if (isLoop(c.ra) || isLoop(c.la)) {
-    if (rt.connected && (c.rp === s.socksPort || c.rp === s.httpPort)) return 'vpn';
-    return 'local';
-  }
-  if (rt.connected && rt.mode === 'tun' && TUN_ADDRS.has(c.la)) return 'vpn';
-  if (c.cc === 'LAN') return 'lan';
-  return 'direct';
-}
-const ROUTE_LABEL = { vpn: ['VPN', 'vpn'], tunnel: ['Tunnel', 'tun'], xdirect: ['Direct (rule)', 'direct'], direct: ['Direct', 'direct'], blocked: ['Blocked', 'fw'], local: ['This PC', 'local'], lan: ['Local network', 'local'], listen: ['Listening', 'listen'] };
-
-async function refreshConns(force) {
-  if (rt.paused && !force) return;
-  try {
-    const list = await api('conns');
-    rt.conns = list.filter((c) => c.pid !== 0 && c.s !== 'TIME_WAIT');
-    rt.connsAt = Date.now();
-    for (const c of rt.conns) c.route = classify(c);
-  } catch (e) { return; }
-  $('navConns').textContent = rt.conns.filter((c) => c.route !== 'listen' && c.route !== 'local').length || '';
-  if (rt.page === 'network') renderNetwork();
-  if (rt.page === 'home') renderActivity();
-  // icons + reverse DNS for what is visible
-  loadIcons([...new Set(rt.conns.map((c) => c.path).filter(Boolean))]);
-}
-
-async function loadIcons(paths) {
-  const need = paths.filter((p) => p && !(p in rt.icons));
-  if (!need.length) return;
-  need.forEach((p) => { rt.icons[p] = ''; });
-  try {
-    const r = await api('icons', { paths: need.slice(0, 60) });
-    Object.assign(rt.icons, r);
-    if (rt.page === 'network') renderNetwork(true);
-    if (rt.page === 'home') renderActivity();
-    if (rt.page === 'rules') renderRules();
-    if (rt.page === 'firewall') renderFirewall();
-    if ($('pickSheet').classList.contains('open')) renderPick();
-  } catch (e) { /* ignore */ }
-}
-
-let rdnsBusy = false;
-async function loadRdns(ips) {
-  if (rdnsBusy) return;
-  const need = ips.filter((ip) => ip && !(ip in rt.rdns) && !isLoop(ip)).slice(0, 24);
-  if (!need.length) return;
-  rdnsBusy = true;
-  need.forEach((ip) => { rt.rdns[ip] = ''; });
-  try { Object.assign(rt.rdns, await api('rdns', { ips: need })); } catch (e) { /* ignore */ }
-  rdnsBusy = false;
-  if (rt.page === 'network' && rt.netView === 'conns') renderNetwork(true);
-}
-
-function appIcon(path, name) {
-  const src = rt.icons[path];
-  return src ? `<img class="app-ico" src="${src}" alt="">` : `<span class="app-ico ph">${esc((name || '?')[0].toUpperCase())}</span>`;
-}
-const ccBadge = (cc) => cc ? `<span class="cc ${cc === 'LAN' ? 'lan' : ''}" title="${esc(cc === 'LAN' ? 'Local network' : regionName(cc))}">${esc(cc)}</span>` : '';
-
-function matchesFilter(c) {
-  const f = rt.netFilter;
-  if (f === 'vpn') return c.route === 'vpn' || c.route === 'tunnel';
-  if (f === 'direct') return c.route === 'direct' || c.route === 'xdirect' || c.route === 'lan';
-  if (f === 'blocked') return c.route === 'blocked';
-  return true;
-}
-function matchesSearch(c, q) {
-  if (!q) return true;
-  return [c.n, c.path, c.ra, c.la, rt.rdns[c.ra], c.cc, c.cc && regionName(c.cc), String(c.rp), String(c.lp)].some((x) => x && String(x).toLowerCase().includes(q));
-}
-
-function th(key, label, cls = '') {
-  const sorted = rt.sortKey === key;
-  return `<th data-sort="${key}" class="${cls}${sorted ? ' sorted' + (rt.sortAsc ? ' asc' : '') : ''}">${label}</th>`;
-}
-function sortRows(rows, getters) {
-  if (!rt.sortKey || !getters[rt.sortKey]) return rows;
-  const g = getters[rt.sortKey];
-  return rows.slice().sort((a, b) => {
-    const x = g(a), y = g(b);
-    const r = typeof x === 'number' && typeof y === 'number' ? x - y : String(x ?? '').localeCompare(String(y ?? ''));
-    return rt.sortAsc ? r : -r;
-  });
-}
-
-function renderNetwork(soft) {
-  const q = $('netSearch').value.trim().toLowerCase();
-  seg($('netView'), rt.netView); seg($('netFilter'), rt.netFilter);
-  $('netFilter').classList.toggle('hidden', rt.netView === 'ports' || rt.netView === 'sites');
-  const active = rt.conns.filter((c) => c.route !== 'listen');
-  const ext = active.filter((c) => c.route !== 'local');
-  const apps = new Set(ext.map((c) => c.path || c.n));
-  const ccs = new Set(ext.map((c) => c.cc).filter((x) => x && x !== 'LAN'));
-  const listening = rt.conns.filter((c) => c.route === 'listen' && !isLoop(c.la));
-  const vpnN = ext.filter((c) => c.route === 'vpn' || c.route === 'tunnel').length;
-  $('netSummary').innerHTML = `
-    <div class="sum"><span class="k">Connections</span><b>${ext.length}</b><small>${vpnN} through V2Link</small></div>
-    <div class="sum"><span class="k">Apps online</span><b>${apps.size}</b><small>${[...apps].slice(0, 3).map((a) => String(a).split('\\').pop()).join(', ')}</small></div>
-    <div class="sum"><span class="k">Countries</span><b>${ccs.size}</b><small>${[...ccs].slice(0, 6).join(' ')}</small></div>
-    <div class="sum"><span class="k">Open ports</span><b>${new Set(listening.map((c) => c.p + c.lp)).size}</b><small>reachable from the network</small></div>
-    <div class="sum"><span class="k">Blocked</span><b>${state.firewall.ips.length + state.firewall.apps.length}</b><small>IPs and apps in Firewall</small></div>`;
-
-  const t = $('netTable');
-  const more = `<button class="more" data-more>${ICON.more}</button>`;
-  if (rt.netView === 'conns') {
-    let rows = ext.filter((c) => matchesFilter(c) && matchesSearch(c, q));
-    rows = sortRows(rows, { app: (c) => c.n, remote: (c) => c.ra, cc: (c) => c.cc, port: (c) => c.rp, state: (c) => c.s, route: (c) => c.route });
-    const shown = rows.slice(0, 500);
-    loadRdns(shown.map((c) => c.ra));
-    t.innerHTML = `<thead><tr>${th('app', 'App')}${th('remote', 'Remote Address')}${th('cc', 'Country')}${th('port', 'Port', 'num')}${th('state', 'State')}${th('route', 'Route')}<th></th></tr></thead><tbody>` +
-      shown.map((c, i) => {
-        const [lbl, cls] = ROUTE_LABEL[c.route] || ['—', 'direct'];
-        const host = rt.rdns[c.ra];
-        return `<tr data-i="${i}"><td><div class="appcell">${appIcon(c.path, c.n)}<span>${esc(c.n)}<br><span class="sub">PID ${c.pid}</span></span></div></td>
-          <td class="mono">${esc(c.ra)}${host ? `<br><span class="sub">${esc(host)}</span>` : ''}</td><td>${ccBadge(c.cc)}</td><td class="num mono">${c.rp}</td>
-          <td class="dim">${esc(c.p)} ${esc(c.s === 'ESTABLISHED' ? '' : c.s.toLowerCase())}</td><td><span class="pill ${cls}">${lbl}</span></td><td>${more}</td></tr>`;
-      }).join('') + '</tbody>';
-    t.__rows = shown;
-    $('netNote').textContent = rows.length > 500 ? `Showing 500 of ${rows.length}.` :
-      (rt.connected && rt.mode === 'proxy' ? 'In System Proxy mode, apps connect to V2Link on 127.0.0.1. Open the Sites tab to see where that traffic goes.' : '');
-  } else if (rt.netView === 'apps') {
-    const map = new Map();
-    for (const c of ext) {
-      const k = (c.path || c.n).toLowerCase();
-      if (!map.has(k)) map.set(k, { n: c.n, path: c.path, pids: new Set(), total: 0, vpn: 0, direct: 0, blocked: 0, ccs: new Set(), ips: new Set() });
-      const a = map.get(k);
-      a.pids.add(c.pid); a.total++; if (c.cc && c.cc !== 'LAN') a.ccs.add(c.cc); a.ips.add(c.ra);
-      if (c.route === 'vpn' || c.route === 'tunnel') a.vpn++; else if (c.route === 'blocked') a.blocked++; else a.direct++;
-    }
-    let rows = [...map.values()].filter((a) => matchesFilter({ route: a.blocked ? 'blocked' : a.vpn ? 'vpn' : 'direct' }) && (!q || a.n.toLowerCase().includes(q) || String(a.path).toLowerCase().includes(q)));
-    rows = sortRows(rows, { app: (a) => a.n, total: (a) => a.total, vpn: (a) => a.vpn, direct: (a) => a.direct });
-    if (!rt.sortKey) rows.sort((a, b) => b.total - a.total);
-    const rule = (a) => S().rules.find((r) => r.type === 'app' && r.enabled !== false && r.value.toLowerCase() === a.n.toLowerCase());
-    t.innerHTML = `<thead><tr>${th('app', 'App')}${th('total', 'Connections', 'num')}${th('vpn', 'VPN', 'num')}${th('direct', 'Direct', 'num')}<th>Countries</th><th>Rule</th><th></th></tr></thead><tbody>` +
-      rows.map((a, i) => {
-        const r = rule(a);
-        const fwb = state.firewall.apps.some((x) => x.path && a.path && x.path.toLowerCase() === a.path.toLowerCase());
-        return `<tr data-i="${i}"><td><div class="appcell">${appIcon(a.path, a.n)}<span>${esc(a.n)}<br><span class="sub">${esc(a.path || 'PID ' + [...a.pids].join(', '))}</span></span></div></td>
-          <td class="num">${a.total}</td><td class="num">${a.vpn}</td><td class="num">${a.direct}</td><td>${[...a.ccs].slice(0, 6).map(ccBadge).join(' ')}</td>
-          <td>${fwb ? '<span class="pill fw">Firewall block</span>' : r ? `<span class="pill ${r.action}">${ACTION_NAME[r.action]}</span>` : '<span class="sub">Default</span>'}</td><td>${more}</td></tr>`;
-      }).join('') + '</tbody>';
-    t.__rows = rows;
-    $('netNote').textContent = 'App rules (VPN / Direct / Block) apply to traffic that goes through V2Link. Firewall blocks apply always.';
-  } else if (rt.netView === 'sites') {
-    let rows = [...rt.sites.values()].filter((x) => !q || x.host.includes(q) || [...x.apps].some((a) => a.toLowerCase().includes(q)));
-    rows = sortRows(rows, { host: (x) => x.host, count: (x) => x.count, last: (x) => x.last, route: (x) => x.out });
-    if (!rt.sortKey) rows.sort((a, b) => b.last - a.last);
-    rows = rows.slice(0, 600);
-    t.innerHTML = `<thead><tr>${th('host', 'Site / Address')}<th>App</th>${th('count', 'Requests', 'num')}${th('last', 'Last Seen')}${th('route', 'Route')}<th></th></tr></thead><tbody>` +
-      rows.map((x, i) => {
-        const [lbl, cls] = x.out === 'block' ? ['Blocked', 'fw'] : x.out === 'direct' ? ['Direct', 'direct'] : [/^(s\.)?(proxy|auto-\d+)$/.test(x.out) ? 'VPN' : /^srv-/.test(x.out) ? (state.profiles.find((p) => 'srv-' + p.id === x.out) || { name: x.out }).name : x.out, 'vpn'];
-        return `<tr data-i="${i}"><td class="mono">${esc(x.host)}<span class="sub">:${esc(x.port)}</span></td><td class="dim">${esc([...x.apps].slice(0, 3).join(', '))}</td>
-          <td class="num">${x.count}</td><td class="dim">${new Date(x.last).toLocaleTimeString()}</td><td><span class="pill ${cls}">${esc(lbl)}</span></td><td>${more}</td></tr>`;
-      }).join('') + '</tbody>';
-    t.__rows = rows;
-    $('netNote').textContent = !S().accessLog ? 'Turn on Settings → Record Visited Sites to see sites here.' : rt.connected ? 'Every site and address that went through V2Link since you connected.' : 'Connect to see sites.';
-  } else {
-    const map = new Map();
-    for (const c of rt.conns.filter((x) => x.route === 'listen')) {
-      const k = c.p + ':' + c.lp + ':' + c.pid;
-      if (!map.has(k)) map.set(k, { ...c, addrs: new Set() });
-      map.get(k).addrs.add(c.la);
-    }
-    let rows = [...map.values()].filter((c) => !q || matchesSearch(c, q));
-    rows = sortRows(rows, { port: (c) => c.lp, proto: (c) => c.p, app: (c) => c.n, scope: (c) => scope(c) });
-    if (!rt.sortKey) rows.sort((a, b) => (scopeRank(a) - scopeRank(b)) || a.lp - b.lp);
-    t.innerHTML = `<thead><tr>${th('port', 'Port', 'num')}${th('proto', 'Protocol')}${th('app', 'App')}<th>Address</th>${th('scope', 'Reachable From')}<th>Firewall</th><th></th></tr></thead><tbody>` +
-      rows.map((c, i) => {
-        const closed = state.firewall.ports.some((x) => x.enabled !== false && Number(x.port) === c.lp && (x.proto === 'ANY' || x.proto === c.p));
-        const sc = scope(c);
-        return `<tr data-i="${i}"><td class="num mono">${c.lp}</td><td class="dim">${c.p}</td><td><div class="appcell">${appIcon(c.path, c.n)}<span>${esc(c.n)}<br><span class="sub">PID ${c.pid}</span></span></div></td>
-          <td class="mono dim">${esc([...c.addrs].join(', '))}</td><td>${sc === 'local' ? '<span class="pill local">This PC only</span>' : '<span class="pill listen">Network</span>'}</td>
-          <td>${closed ? '<span class="pill fw">Closed</span>' : '<span class="sub">Open</span>'}</td><td>${more}</td></tr>`;
-      }).join('') + '</tbody>';
-    t.__rows = rows;
-    $('netNote').textContent = 'Ports that programs on this PC are listening on. “Network” ports can be reached by other devices; close the ones you don’t need.';
-  }
-  $$('th[data-sort]', t).forEach((h) => h.addEventListener('click', () => {
-    if (rt.sortKey === h.dataset.sort) rt.sortAsc = !rt.sortAsc; else { rt.sortKey = h.dataset.sort; rt.sortAsc = false; }
-    renderNetwork();
-  }));
-  $$('tbody tr', t).forEach((tr) => {
-    const open = (e) => { e.preventDefault(); rowMenu(t.__rows[+tr.dataset.i], e.clientX, e.clientY); };
-    tr.addEventListener('contextmenu', open);
-    tr.querySelector('[data-more]').addEventListener('click', open);
-  });
-}
-const scope = (c) => ([...(c.addrs || [c.la])].every((a) => isLoop(a)) ? 'local' : 'network');
-const scopeRank = (c) => (scope(c) === 'network' ? 0 : 1);
-
-onSeg($('netView'), (v) => { rt.netView = v; rt.sortKey = null; renderNetwork(); });
-onSeg($('netFilter'), (v) => { rt.netFilter = v; renderNetwork(); });
-$('netSearch').addEventListener('input', () => renderNetwork());
-$('refreshConns').onclick = () => refreshConns(true);
-$('pauseBtn').onclick = () => {
-  rt.paused = !rt.paused;
-  $('pauseBtn').innerHTML = rt.paused ? '<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8Z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg>';
-  $('pauseBtn').title = rt.paused ? 'Resume live updates' : 'Pause live updates';
-  toast(rt.paused ? 'Live updates paused' : 'Live updates resumed');
-};
-
-// ---------- row actions ----------
-function rowMenu(x, cx, cy) {
-  if (!x) return;
-  const items = [];
-  const admin = rt.info.admin;
-  const ruleItems = (type, value, extra = {}) => [
-    { label: 'Send through VPN', icon: 'vpn', action: () => upsertRule(normalizeRule({ type, value, action: 'proxy', ...extra })) },
-    { label: 'Send Directly (bypass VPN)', icon: 'direct', action: () => upsertRule(normalizeRule({ type, value, action: 'direct', ...extra })) },
-    { label: 'Block in V2Link', icon: 'block', action: () => upsertRule(normalizeRule({ type, value, action: 'block', ...extra })) },
-  ];
-  if (rt.netView === 'conns') {
-    items.push({ head: `${x.n} → ${x.ra}:${x.rp}` });
-    items.push(...ruleItems('ip', x.ra));
-    items.push({ label: 'Block IP with Firewall (system-wide)' + (admin ? '' : ' · admin'), icon: 'fire', action: () => fwAddIp(x.ra, rt.rdns[x.ra] || x.n) });
-    items.push('-');
-    items.push({ label: `Block ${x.n} with Firewall` + (admin ? '' : ' · admin'), icon: 'fire', disabled: !x.path, action: () => fwAddApp(x.path) });
-    items.push({ label: `Route ${x.n}…`, icon: 'more', action: () => openRule(null, { type: 'app', value: x.n, path: x.path }) });
-    items.push('-');
-    items.push({ label: 'Copy IP Address', icon: 'copy', action: () => copy(x.ra) });
-    if (rt.rdns[x.ra]) items.push({ label: 'Copy Host Name', icon: 'copy', action: () => copy(rt.rdns[x.ra]) });
-    items.push({ label: 'Look Up IP Online', icon: 'web', action: () => api('openUrl', { url: 'https://ipinfo.io/' + encodeURIComponent(x.ra) }) });
-    items.push({ label: 'Show Program in Explorer', icon: 'folder', disabled: !x.path, action: () => api('reveal', { path: x.path }) });
-    items.push({ label: 'End Process', icon: 'kill', danger: true, action: () => endProcess(x.pid, x.n) });
-  } else if (rt.netView === 'apps') {
-    items.push({ head: x.n });
-    items.push(...ruleItems('app', x.n, { path: x.path }));
-    items.push('-');
-    items.push({ label: 'Block with Firewall (no internet at all)' + (admin ? '' : ' · admin'), icon: 'fire', disabled: !x.path, action: () => fwAddApp(x.path) });
-    items.push({ label: 'Allow When Kill Switch Is On', icon: 'unlock', disabled: !x.path, action: () => ksAddApp(x.path) });
-    items.push('-');
-    items.push({ label: 'Show Connections', icon: 'more', action: () => { rt.netView = 'conns'; $('netSearch').value = x.n; renderNetwork(); } });
-    items.push({ label: 'Show Program in Explorer', icon: 'folder', disabled: !x.path, action: () => api('reveal', { path: x.path }) });
-    items.push({ label: 'Copy Path', icon: 'copy', disabled: !x.path, action: () => copy(x.path) });
-    items.push({ label: 'End Process', icon: 'kill', danger: true, action: () => endProcess([...x.pids][0], x.n) });
-  } else if (rt.netView === 'sites') {
-    const ip = V2Common.isIp(x.host);
-    const base = ip ? x.host : registrable(x.host);
-    items.push({ head: x.host });
-    items.push(...ruleItems(ip ? 'ip' : 'domain', base));
-    if (!ip && base !== x.host) items.push({ label: `Only ${x.host}…`, icon: 'more', action: () => openRule(null, { type: 'domain', value: x.host }) });
-    if (ip) items.push({ label: 'Block IP with Firewall (system-wide)' + (admin ? '' : ' · admin'), icon: 'fire', action: () => fwAddIp(x.host, '') });
-    items.push('-');
-    items.push({ label: 'Copy', icon: 'copy', action: () => copy(x.host) });
-    if (!ip) items.push({ label: 'Open in Browser', icon: 'web', action: () => api('openUrl', { url: 'https://' + x.host }) });
-  } else {
-    const closed = state.firewall.ports.find((p) => Number(p.port) === x.lp && (p.proto === 'ANY' || p.proto === x.p));
-    items.push({ head: `${x.p} port ${x.lp} · ${x.n}` });
-    if (closed) items.push({ label: 'Open Port (remove firewall block)', icon: 'unlock', action: () => fwRemove('ports', closed.id) });
-    else items.push({ label: 'Close Port with Firewall' + (admin ? '' : ' · admin'), icon: 'lock', action: () => fwAddPort(x.lp, x.p, x.n) });
-    items.push({ label: `Block ${x.n} with Firewall`, icon: 'fire', disabled: !x.path, action: () => fwAddApp(x.path) });
-    items.push('-');
-    items.push({ label: 'Show Program in Explorer', icon: 'folder', disabled: !x.path, action: () => api('reveal', { path: x.path }) });
-    items.push({ label: 'End Process', icon: 'kill', danger: true, action: () => endProcess(x.pid, x.n) });
-  }
-  showMenu(cx, cy, items);
-}
-function registrable(host) {
-  const p = host.split('.');
-  if (p.length <= 2) return host;
-  const two = p.slice(-2).join('.');
-  return /^(co|com|org|net|ac|gov|edu)\.[a-z]{2}$/.test(two) ? p.slice(-3).join('.') : two;
-}
-async function copy(text) { await api('copy', { text }); toast('Copied', 'ok'); }
-async function endProcess(pid, name) {
-  if (!(await confirmBox(`End ${name}?`, 'Unsaved work in this program will be lost.', { ok: 'End Process', danger: true }))) return;
-  try { await api('endProcess', { pid }); toast(name + ' ended', 'ok'); setTimeout(() => refreshConns(true), 400); } catch (e) { toast(e.message, 'err'); }
-}
-
-// ---------- access log → Sites ----------
-const ACCESS_RE = /^(\S+ \S+) from (?:(?:tcp|udp):)?\[?([^\]\s]+?)\]?:(\d+) accepted (?:(tcp|udp):)?(?:\/\/)?(.+):(\d+) \[(?:(\S+) (?:->|>>) )?(\S+)\]/;
-async function pollAccess() {
-  if (!rt.connected || !S().accessLog) return;
-  let lines;
-  try { lines = await api('access'); } catch (e) { return; }
-  if (!lines || !lines.length) return;
-  if (Date.now() - rt.connsAt > 1500) await refreshConns(true);
-  const byPort = new Map();
-  for (const c of rt.conns) if (isLoop(c.ra) || TUN_ADDRS.has(c.la)) byPort.set(c.lp, c.n);
-  const now = Date.now();
-  for (const l of lines) {
-    const m = ACCESS_RE.exec(l);
-    if (!m) continue;
-    m[8] = plainTag(m[8]); const host = m[5].replace(/^\[|\]$/g, '');
-    const key = host + ':' + m[6];
-    let x = rt.sites.get(key);
-    if (!x) { x = { host, port: m[6], count: 0, apps: new Set(), out: m[8], last: now }; rt.sites.set(key, x); }
-    x.count++; x.last = now; x.out = m[8];
-    const app = byPort.get(Number(m[3]));
-    if (app) x.apps.add(app);
-  }
-  if (rt.sites.size > 3000) {
-    const keep = [...rt.sites.entries()].sort((a, b) => b[1].last - a[1].last).slice(0, 2000);
-    rt.sites = new Map(keep);
-  }
-  if (rt.page === 'home') renderActivity();
-  if (rt.page === 'network' && rt.netView === 'sites') renderNetwork(true);
-}
-
-function renderActivity() {
-  const box = $('homeActivity');
-  const recent = [...rt.sites.values()].sort((a, b) => b.last - a.last).slice(0, 40);
-  if (!rt.connected || !recent.length) {
-    const apps = new Map();
-    for (const c of rt.conns) if (c.route !== 'listen' && c.route !== 'local' && c.path) apps.set(c.path, (apps.get(c.path) || 0) + 1);
-    const top = [...apps.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25);
-    if (!top.length) { box.innerHTML = '<div class="row plain"><span class="row-sub">Connect to see which sites and apps are using the network.</span></div>'; return; }
-    box.innerHTML = top.map(([path, n]) => {
-      const name = path.split('\\').pop();
-      return `<button class="row act-row" data-go-net>${appIcon(path, name)}<span class="row-main"><span class="row-title">${esc(name)}</span></span><span class="row-value">${n} connection${n > 1 ? 's' : ''}</span></button>`;
-    }).join('');
-  } else {
-    box.innerHTML = recent.map((x) => {
-      const [lbl, cls] = x.out === 'block' ? ['Blocked', 'fw'] : x.out === 'direct' ? ['Direct', 'direct'] : ['VPN', 'vpn'];
-      return `<button class="row act-row" data-go-net><span class="type-ico domain">${TYPE_ICON.domain}</span><span class="row-main"><span class="row-title">${esc(x.host)}</span><span class="row-sub">${esc([...x.apps].join(', ') || 'port ' + x.port)}</span></span><span class="pill ${cls}">${lbl}</span></button>`;
-    }).join('');
-  }
-  $$('[data-go-net]', box).forEach((b) => b.addEventListener('click', () => { rt.netView = rt.connected && rt.sites.size ? 'sites' : 'apps'; go('network'); }));
-}
 
 // =====================================================================
 // Firewall
@@ -1771,9 +1431,9 @@ function renderFirewall() {
   const toggle = (kind, id, on) => `<span class="switch"><input type="checkbox" ${on !== false ? 'checked' : ''} data-fwt="${kind}:${id}"><i></i></span>`;
   const del = (kind, id) => `<button class="mini del" data-fwd="${kind}:${id}" title="Remove"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>`;
   $('fwIps').innerHTML = fw.ips.map((x) => `<div class="row"><span class="type-ico ip">${TYPE_ICON.ip}</span><span class="row-main"><span class="row-title mono-t">${esc(x.value)}</span>${x.note ? `<span class="row-sub">${esc(x.note)}</span>` : ''}</span>${ccBadge(x.value.includes('/') || x.value.includes('-') ? '' : (rt.geo?.[x.value] || ''))}${toggle('ips', x.id, x.enabled)}${del('ips', x.id)}</div>`).join('')
-    || '<div class="empty-row">No blocked IPs. Right-click a connection in Network to block it.</div>';
-  $('fwApps').innerHTML = fw.apps.map((x) => `<div class="row">${appIcon(x.path, x.name)}<span class="row-main"><span class="row-title">${esc(x.name)}</span><span class="row-sub">${esc(x.path)}</span></span>${toggle('apps', x.id, x.enabled)}${del('apps', x.id)}</div>`).join('')
-    || '<div class="empty-row">No blocked apps.</div>';
+    || '<div class="empty-row">No blocked addresses. Right-click a connection in Activity to block it.</div>';
+  $('fwApps').innerHTML = fw.apps.map((x) => `<div class="row">${appIcon(x.path, x.name)}<span class="row-main"><span class="row-title">${esc(x.title || x.name)}</span><span class="row-sub">${esc(x.path.includes('|') ? 'Windows service' : (x.files || []).length > 1 ? 'All of it: ' + x.files.join(', ') : x.path)}</span></span>${toggle('apps', x.id, x.enabled)}${del('apps', x.id)}</div>`).join('')
+    || '<div class="empty-row">No blocked apps. Every app in Activity has a switch for it.</div>';
   $('fwPorts').innerHTML = fw.ports.map((x) => `<div class="row"><span class="type-ico app">${TYPE_ICON.app}</span><span class="row-main"><span class="row-title">${esc(x.proto === 'ANY' ? 'TCP + UDP' : x.proto)} ${esc(x.port)}</span>${x.note ? `<span class="row-sub">${esc(x.note)}</span>` : ''}</span>${toggle('ports', x.id, x.enabled)}${del('ports', x.id)}</div>`).join('')
     || '<div class="empty-row">No closed ports.</div>';
   $('ksApps').innerHTML = fw.ksApps.map((p) => `<div class="row">${appIcon(p, p.split('\\').pop())}<span class="row-main"><span class="row-title">${esc(p.split('\\').pop())}</span><span class="row-sub">${esc(p)}</span></span>${del('ksApps', p)}</div>`).join('')
@@ -1798,21 +1458,23 @@ async function needAdmin(what) {
   return false;
 }
 
+/** Hands the lists to Windows Firewall. Returns { rules, off, missing }, or false when that did not work. */
 async function syncFirewall(silent) {
   const fw = state.firewall;
   if (!rt.info.admin) return false;
   try {
-    const n = await api('fwSync', {
+    const r = await api('fwSync', {
       ips: fw.ips.filter((x) => x.enabled !== false).map((x) => x.value),
       apps: fw.apps.filter((x) => x.enabled !== false).map((x) => x.path),
       ports: fw.ports.filter((x) => x.enabled !== false).map((x) => ({ port: Number(x.port), proto: x.proto })),
     });
-    $('fwInfo').textContent = `${n} rule${n === 1 ? '' : 's'} active`;
+    rt.fwOff = !!r.off; $('fwInfo').textContent = `${r.rules} rule${r.rules === 1 ? '' : 's'} active${r.off ? '. Windows Firewall is switched off, so blocked apps are only offline while V2Link runs' : ''}`;
     if (!silent) toast('Firewall updated', 'ok');
-    return true;
+    return r;
   } catch (e) { toast('Firewall: ' + e.message, 'err'); return false; }
 }
-function fwChanged() { save(); renderFirewall(); syncFirewall(true); reconnectSoon(); if (rt.page === 'network') { for (const c of rt.conns) c.route = classify(c); renderNetwork(); } }
+function fwChanged() { save(); renderFirewall(); reconnectSoon(); if (rt.page === 'network') { const b = blockedPrograms(); for (const c of rt.conns) c.route = classify(c, b); renderNetwork(); } return syncFirewall(true); }
+const fwDrop = (kind, id) => { state.firewall[kind] = state.firewall[kind].filter((x) => x.id !== id); };
 function fwRemove(kind, id) {
   const fw = state.firewall;
   if (kind === 'ksApps') { fw.ksApps = fw.ksApps.filter((p) => p !== id); save(); renderFirewall(); if (fw.killSwitch) applyKillSwitch(true, true); return; }
@@ -1831,21 +1493,13 @@ async function fwAddIp(value, note) {
   fwChanged();
   toast(value + ' blocked', 'ok');
 }
-async function fwAddApp(path) {
-  if (!path || !(await needAdmin('Blocking an app'))) return;
-  if (state.firewall.apps.some((x) => x.path.toLowerCase() === path.toLowerCase())) return toast('Already blocked');
-  const name = path.split('\\').pop();
-  if (/\\(v2link|xray)\.exe$/i.test(path)) return toast("V2Link can't block itself", 'err');
-  state.firewall.apps.push({ id: uid(), path, name, enabled: true });
-  fwChanged();
-  toast(name + ' blocked', 'ok');
-}
 async function fwAddPort(port, proto, note) {
-  if (!(await needAdmin('Closing a port'))) return;
-  if (state.firewall.ports.some((x) => Number(x.port) === Number(port) && x.proto === proto)) return toast('Already closed');
+  if (!(await needAdmin('Closing a port'))) return false;
+  const same = state.firewall.ports.find((x) => Number(x.port) === Number(port) && x.proto === proto); if (same && same.enabled !== false) { toast('Already closed'); return true; }
+  if (same) fwDrop('ports', same.id);
   state.firewall.ports.push({ id: uid(), port: Number(port), proto, note: note || '', enabled: true });
   fwChanged();
-  toast(`Port ${port} closed`, 'ok');
+  toast(`Port ${port} closed`, 'ok'); return true;
 }
 function ksAddApp(path) {
   if (!path) return;
@@ -1874,7 +1528,7 @@ async function applyKillSwitch(on, silent) {
 $('ksLan').addEventListener('change', (e) => { state.firewall.ksLan = e.target.checked; save(); if (state.firewall.killSwitch) applyKillSwitch(true, true); });
 $('ksDns').addEventListener('change', (e) => { state.firewall.ksDns = e.target.checked; save(); if (state.firewall.killSwitch) applyKillSwitch(true, true); });
 $('ksAddApp').onclick = () => pickApp('Allow App', (a) => ksAddApp(a.path));
-$('fwAddApp').onclick = async () => { if (await needAdmin('Blocking an app')) pickApp('Block App', (a) => fwAddApp(a.path)); };
+$('fwAddApp').onclick = async () => { if (await needAdmin('Blocking an app')) pickApp('Keep an app offline', (a) => blockApp(a.path, a.title)); };
 $('fwAddIp').onclick = () => inputSheet('Block IP Address', [{ id: 'v', label: 'IP / Range', placeholder: '1.2.3.4 or 1.2.3.0/24' }, { id: 'n', label: 'Note', placeholder: 'optional' }],
   'Blocked in both directions for every app on this PC.', (v) => {
     const val = v.v.trim();
@@ -2184,7 +1838,7 @@ async function init() {
 
   // live loops
   setInterval(() => { pollStats(); if (rt.connected) { $('sTime').textContent = duration(Date.now() - rt.since); } renderSide(); }, 1000);
-  let homeN = 0; setInterval(() => { if (document.hidden) return; if (rt.page === 'network' || $('pickSheet').classList.contains('open') || (rt.page === 'home' && ++homeN % 3 === 0)) refreshConns(); }, Math.max(1, S().monitorEvery) * 1000);
+  let homeN = 0; const watch = () => { setTimeout(watch, Math.max(1, S().monitorEvery) * 1000); if (document.hidden) return; if (rt.page === 'network' || $('pickSheet').classList.contains('open') || (rt.page === 'home' && ++homeN % 3 === 0)) refreshConns(); }; watch();
   setInterval(pollAccess, 2000);
   setInterval(() => { if ($('logFollow').checked && rt.page === 'logs' && rt.logView !== 'config') refreshLog(); }, 2000);
 }

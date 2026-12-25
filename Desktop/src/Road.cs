@@ -150,7 +150,7 @@ namespace V2Link
 
         static readonly object L = new object();
         static List<Lane> _lanes = new List<Lane>(); static string _mode = "main", _main = "", _pass; static bool _pace, _direct; static double[] _share = { 0, 0 };
-        static TcpListener _listen; static Timer _timer; static readonly Stopwatch Clock = Stopwatch.StartNew(); static long _last; static Lane _steady; static int _steadyFor;
+        static TcpListener _listen; static Timer _timer; static readonly Stopwatch Clock = Stopwatch.StartNew(); static long _last; static Lane _steady; static int _steadyFor; static long _swept;
         static long Now => Clock.ElapsedMilliseconds;
         /// <summary>Windows' internal card. While TUN is on, Xray ties its connections to a real card, and from there this PC itself can't be reached.</summary>
         public static readonly string LoopName = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n => n.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback)?.Name;
@@ -181,7 +181,7 @@ namespace V2Link
             lock (L)
             {
                 if (_listen == null) return; Links.Watch.Changed -= Refresh; _timer.Dispose(); _timer = null; _listen.Stop(); _listen = null;
-                foreach (var l in _lanes) foreach (var c in l.Conns.Keys) c.Close(); _lanes = new List<Lane>(); _steady = null; Log.Write("Shared connections: off");
+                foreach (var l in _lanes) foreach (var c in l.Conns.Keys) c.Close(); foreach (var f in Flows.Keys) f.End(false); _lanes = new List<Lane>(); _steady = null; Log.Write("Shared connections: off");
             }
         }
 
@@ -373,35 +373,52 @@ namespace V2Link
             await Task.WhenAll(sends).ConfigureAwait(false);
         }
 
+        /// <summary>One program's UDP packets, as long as there are any.</summary>
+        sealed class Flow
+        {
+            public Socket Ctl, Inner; public EndPoint Client; public volatile bool Ended; public long Last = Now; public bool Answered, Short; public readonly ConcurrentDictionary<(Lane, bool), Socket> Outs = new ConcurrentDictionary<(Lane, bool), Socket>();
+            /// <summary>tell: a packet that makes no sense lets the engine end its side at once. It would wait for minutes otherwise, with a port in use.</summary>
+            public void End(bool tell) { if (Ended) return; Ended = true; Flows.TryRemove(this, out _); if (tell && Client != null) try { Inner.SendTo(new byte[1], Client); } catch { } Inner.Close(); foreach (var o in Outs.Values) o.Close(); try { Ctl.Close(); } catch { } }
+        }
+        static readonly ConcurrentDictionary<Flow, byte> Flows = new ConcurrentDictionary<Flow, byte>();
+        public static int UdpFlows => Flows.Count; static int _flowIdle = 150000;
+        /// <summary>Ports where a program asks one question and gets one answer: names, time, "who is there?".</summary>
+        static bool OneAnswer(int port) => port == 53 || port == 123 || port == 137 || port == 138 || port == 1900 || port == 3702 || port == 5353 || port == 5355;
+        /// <summary>Ends the flows nobody uses any more. Every one of them keeps ports in use, and Windows has 16 thousand of them for all programs.</summary>
+        static void SweepFlows()
+        {
+            long now = Now; bool many = Flows.Count > 800; foreach (var f in Flows.Keys) { long idle = now - Interlocked.Read(ref f.Last); if (idle > (f.Short ? 12000 : many ? 20000 : f.Answered ? _flowIdle : 60000)) f.End(true); }
+        }
+
         /// <summary>UDP (calls, games): packets go out on the steady card, and move to another one when that changes.</summary>
         static async Task Datagrams(Socket ctl)
         {
             using (var inner = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
             {
-                inner.Bind(new IPEndPoint(IPAddress.Loopback, 0)); Quiet(inner); var outs = new ConcurrentDictionary<(Lane, bool), Socket>(); EndPoint client = null; bool stop = false;
+                inner.Bind(new IPEndPoint(IPAddress.Loopback, 0)); Quiet(inner); var f = new Flow { Ctl = ctl, Inner = inner }; Flows[f] = 1;
                 int p = ((IPEndPoint)inner.LocalEndPoint).Port; await Write(ctl, new byte[] { 5, 0, 0, 1, 127, 0, 0, 1, (byte)(p >> 8), (byte)p }, 0, 10);
                 async Task Back(Socket o, Lane l)
                 {
-                    var b = new byte[65600]; EndPoint any = new IPEndPoint(o.AddressFamily == AddressFamily.InterNetwork ? IPAddress.Any : IPAddress.IPv6Any, 0);
-                    while (!stop) try
+                    var b = new byte[9248]; EndPoint any = new IPEndPoint(o.AddressFamily == AddressFamily.InterNetwork ? IPAddress.Any : IPAddress.IPv6Any, 0);
+                    while (!f.Ended) try
                         {
-                            var r = await o.ReceiveFromAsync(new ArraySegment<byte>(b, 32, b.Length - 32), SocketFlags.None, any).ConfigureAwait(false); Interlocked.Add(ref l.Down, r.ReceivedBytes); l.Heard = Now;
+                            var r = await o.ReceiveFromAsync(new ArraySegment<byte>(b, 32, b.Length - 32), SocketFlags.None, any).ConfigureAwait(false); Interlocked.Add(ref l.Down, r.ReceivedBytes); l.Heard = Now; Interlocked.Exchange(ref f.Last, Now); f.Answered = true;
                             var from = (IPEndPoint)r.RemoteEndPoint; var a = from.Address.GetAddressBytes(); int h = 4 + a.Length + 2, at = 32 - h; b[at] = b[at + 1] = b[at + 2] = 0; b[at + 3] = (byte)(a.Length == 4 ? 1 : 4); Buffer.BlockCopy(a, 0, b, at + 4, a.Length); b[30] = (byte)(from.Port >> 8); b[31] = (byte)from.Port;
-                            if (client != null) await inner.SendToAsync(new ArraySegment<byte>(b, at, h + r.ReceivedBytes), SocketFlags.None, client).ConfigureAwait(false);
+                            if (f.Client != null) await inner.SendToAsync(new ArraySegment<byte>(b, at, h + r.ReceivedBytes), SocketFlags.None, f.Client).ConfigureAwait(false);
                         }
-                        catch (SocketException) { if (stop) return; } catch (ObjectDisposedException) { return; }
+                        catch (SocketException) { if (f.Ended) return; } catch (ObjectDisposedException) { return; }
                 }
-                _ = Task.Run(async () => { try { var x = new byte[1]; await ctl.ReceiveAsync(new ArraySegment<byte>(x), SocketFlags.None).ConfigureAwait(false); } catch { } stop = true; inner.Close(); foreach (var o in outs.Values) o.Close(); });
-                var buf = new byte[65600]; EndPoint anyone = new IPEndPoint(IPAddress.Any, 0);
-                while (!stop) try
+                _ = Task.Run(async () => { try { var x = new byte[1]; await ctl.ReceiveAsync(new ArraySegment<byte>(x), SocketFlags.None).ConfigureAwait(false); } catch { } f.End(false); });
+                var buf = new byte[9248]; EndPoint anyone = new IPEndPoint(IPAddress.Any, 0);
+                while (!f.Ended) try
                     {
-                        var r = await inner.ReceiveFromAsync(new ArraySegment<byte>(buf), SocketFlags.None, anyone).ConfigureAwait(false); client = r.RemoteEndPoint; if (r.ReceivedBytes < 10 || buf[2] != 0) continue;
+                        var r = await inner.ReceiveFromAsync(new ArraySegment<byte>(buf), SocketFlags.None, anyone).ConfigureAwait(false); f.Client = r.RemoteEndPoint; if (r.ReceivedBytes < 10 || buf[2] != 0) continue; Interlocked.Exchange(ref f.Last, Now);
                         IPAddress ip; int h; if (buf[3] == 1) { ip = new IPAddress(new[] { buf[4], buf[5], buf[6], buf[7] }); h = 10; } else if (buf[3] == 4 && r.ReceivedBytes > 22) { var a = new byte[16]; Buffer.BlockCopy(buf, 4, a, 0, 16); ip = new IPAddress(a); h = 22; } else continue;
-                        var l = Order('s').FirstOrDefault(); if (l == null) continue; bool v6 = h == 22;
-                        if (!outs.TryGetValue((l, v6), out var o)) { o = new Socket(ip.AddressFamily, SocketType.Dgram, ProtocolType.Udp); Quiet(o); Links.Pin(o, l.Index); o.Bind(new IPEndPoint(v6 ? IPAddress.IPv6Any : l.Ip, 0)); outs[(l, v6)] = o; var mine = o; _ = Task.Run(() => Back(mine, l)); }
-                        int n = r.ReceivedBytes - h; Interlocked.Add(ref l.Up, n); await o.SendToAsync(new ArraySegment<byte>(buf, h, n), SocketFlags.None, new IPEndPoint(ip, buf[h - 2] << 8 | buf[h - 1])).ConfigureAwait(false);
+                        var l = Order('s').FirstOrDefault(); if (l == null) continue; bool v6 = h == 22; int port = buf[h - 2] << 8 | buf[h - 1]; f.Short = OneAnswer(port);
+                        if (!f.Outs.TryGetValue((l, v6), out var o)) { o = new Socket(ip.AddressFamily, SocketType.Dgram, ProtocolType.Udp); Quiet(o); Links.Pin(o, l.Index); o.Bind(new IPEndPoint(v6 ? IPAddress.IPv6Any : l.Ip, 0)); f.Outs[(l, v6)] = o; if (f.Ended) o.Close(); var mine = o; _ = Task.Run(() => Back(mine, l)); }
+                        int n = r.ReceivedBytes - h; Interlocked.Add(ref l.Up, n); await o.SendToAsync(new ArraySegment<byte>(buf, h, n), SocketFlags.None, new IPEndPoint(ip, port)).ConfigureAwait(false);
                     }
-                    catch (SocketException) { if (stop) return; } catch (ObjectDisposedException) { return; }
+                    catch (SocketException) { if (f.Ended) return; } catch (ObjectDisposedException) { return; }
             }
         }
         /// <summary>Windows reports "port unreachable" on the next receive of a UDP socket; that must not end the loop.</summary>
@@ -411,7 +428,7 @@ namespace V2Link
         /// <summary>Twice a second: how fast each card is, and whether the ping grows because of our own traffic.</summary>
         static void Control()
         {
-            long now = Now; double s = Math.Max(.05, (now - _last) / 1000.0); _last = now; var lanes = _lanes; PickSteady();
+            long now = Now; double s = Math.Max(.05, (now - _last) / 1000.0); _last = now; var lanes = _lanes; PickSteady(); if (now - _swept > 3000) { _swept = now; SweepFlows(); }
             foreach (var l in lanes)
             {
                 l.Measure(s); if (!_pace) continue; l.Tick++;

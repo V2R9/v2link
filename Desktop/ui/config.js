@@ -202,7 +202,7 @@
     switch (r.type) {
       case 'domain': return ['domain', ['domain:' + r.value]];
       case 'ip': return ['ip', rangeToCidrs(r.value)];
-      case 'app': return ['process', [String(r.value).split(/[\\/]/).pop()]];
+      case 'app': { const n = String(r.value).split(/[\\/]/).pop(), f = String(r.path || '').split(/[\\/]/).pop(); return ['process', [...new Set([n, n.toLowerCase(), ...(f.toLowerCase() === n.toLowerCase() ? [f] : [])])]]; }
       case 'geosite': return ['domain', ['geosite:' + r.value]];
       case 'geoip': return ['ip', ['geoip:' + r.value]];
       default: return null;
@@ -310,8 +310,12 @@
     if (tun) rules.push({ type: 'field', inboundTag: ['tun-in'], port: '53', outboundTag: opts && opts.dnsVpn === 'live' ? 'proxy' : 'dns-out' });
     // V2Link's server tests (xray-test.exe) measure each server directly, not through this tunnel
     if (tun) rules.push({ type: 'field', inboundTag: ['tun-in'], process: ['xray-test.exe'], outboundTag: 'direct' });
+    // Windows asks every network card for names of devices at home (LLMNR, mDNS), this one too. The real cards answer that;
+    // from here each question would only keep a connection open for minutes.
+    if (tun) rules.push({ type: 'field', inboundTag: ['tun-in'], network: 'udp', port: '5353,5355', outboundTag: 'block' });
     const blockedIps = (fw.ips || []).filter((x) => x.enabled !== false).flatMap((x) => rangeToCidrs(x.value));
-    const blockedApps = (fw.apps || []).filter((x) => x.enabled !== false).map((x) => String(x.name || x.path).split(/[\\/]/).pop());
+    // (the engine compares names letter by letter, so every way a program's name was seen written goes in; Windows' own services share one name and are left to its firewall)
+    const spelled = (n) => [n, n.toLowerCase(), ...((st.exeNames || {})[n.toLowerCase()] || [])], blockedApps = [...new Set((fw.apps || []).filter((x) => x.enabled !== false && !String(x.path).includes('|')).flatMap((x) => [String(x.path || x.name).split(/[\\/]/).pop(), ...(x.files || [])]).filter(Boolean).flatMap(spelled))];
     if (blockedApps.length) rules.push({ type: 'field', process: blockedApps, outboundTag: 'block' });
     if (blockedIps.length) rules.push({ type: 'field', ip: blockedIps, outboundTag: 'block' });
     // QUIC through a proxy breaks partway on many servers (long streams stall: chat apps, video). In proxy mode
@@ -335,7 +339,7 @@
       if (!k) continue;
       const tag = r.action === 'block' ? 'block' : r.action === 'direct' ? 'direct' : (extraServers.get(r.serverId) || 'proxy');
       if (k[0] === 'process') {
-        const names = k[1].filter((x) => !known.has(x)); names.forEach((x) => known.add(x)); if (!names.length) continue;
+        const names = [...new Set(k[1].flatMap(spelled))].filter((x) => !known.has(x)); names.forEach((x) => known.add(x)); if (!names.length) continue;
         if (apps.has(tag)) apps.get(tag).process.push(...names); else { const one = { type: 'field', process: names, outboundTag: tag }; apps.set(tag, one); rules.push(one); }
         continue;
       }

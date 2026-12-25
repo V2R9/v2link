@@ -443,8 +443,9 @@ namespace V2Link
         static readonly Stopwatch Clock = Stopwatch.StartNew();
         static readonly Meter Live = new Meter();
 
-        /// <summary>Programs that have a connection to somewhere else.</summary>
-        public static List<KeyValuePair<int, string>> Online() => NetStat.Snapshot().Where(c => c.Int("pid") > 4 && !string.IsNullOrEmpty(c.Str("path")) && c.Str("s") != "LISTEN" && c.Str("ra") != "::1").GroupBy(c => c.Int("pid")).Select(g => new KeyValuePair<int, string>(g.Key, g.First().Str("path"))).ToList();
+        /// <summary>Programs that have a connection to the internet, or to V2Link's own ports, which is the way there.</summary>
+        public static List<KeyValuePair<int, string>> Online() => NetStat.Snapshot().Where(c => c.Int("pid") > 4 && !string.IsNullOrEmpty(c.Str("path")) && c.Str("s") != "LISTEN" && c.Str("s") != "TIME_WAIT" && Away(c.Str("ra"), c.Int("rp"))).GroupBy(c => c.Int("pid")).Select(g => new KeyValuePair<int, string>(g.Key, Programs.Key(g.Key, g.First().Str("path")))).ToList();
+        static bool Away(string ip, int port) => !string.IsNullOrEmpty(ip) && ((ip.StartsWith("127.") || ip == "::1") ? Traffic.IsOwnPort(port) : !(ip.StartsWith("10.") || ip.StartsWith("192.168.") || ip.StartsWith("169.254.") || ip.StartsWith("fe80:")));
 
         public sealed class Meter
         {
@@ -466,14 +467,30 @@ namespace V2Link
                         }
                         finally { CloseHandle(h); }
                     }
-                    if (_before.Count > alive.Count + 400) foreach (var gone in _before.Keys.Where(p => !alive.Contains(p)).ToList()) _before.Remove(gone); // a program that is offline for a moment keeps its place
+                    // a program without a connection right now: whatever it does meanwhile (its work on the disk, for one) is not internet traffic
+                    foreach (var off in _before.Keys.Where(p => !alive.Contains(p)).ToList()) { var h = OpenProcess(0x1000, false, off); if (h == IntPtr.Zero) { _before.Remove(off); continue; } if (GetProcessIoCounters(h, out var io)) _before[off] = (io.O, Clock.ElapsedMilliseconds); else _before.Remove(off); CloseHandle(h); }
                 }
                 return sum;
             }
         }
 
-        /// <summary>[{ path, name, rate }] in bytes per second, busiest first.</summary>
-        public static object[] Top(IEnumerable<KeyValuePair<int, string>> pids) => Live.Take(pids).Where(x => x.Value.rate > 1500 && !DataUse.IsOwn(x.Key)).OrderByDescending(x => x.Value.rate).Take(12).Select(x => (object)new Dictionary<string, object> { ["path"] = x.Key, ["name"] = Guard.NameOf(x.Key), ["rate"] = (long)x.Value.rate }).ToArray();
+        static Dictionary<string, (double down, double up)> _rates = new Dictionary<string, (double, double)>(); static long _ratesAt = -9999;
+        /// <summary>An estimate of the bytes per second of every program that is online, for when Windows doesn't tell (see Traffic).</summary>
+        public static Dictionary<string, (double down, double up)> Rates()
+        {
+            lock (Live)
+            {
+                if (Clock.ElapsedMilliseconds - _ratesAt < 1200) return _rates; bool old = Clock.ElapsedMilliseconds - _ratesAt > 30000; _ratesAt = Clock.ElapsedMilliseconds; var r = Live.Take(Online());
+                return _rates = old ? new Dictionary<string, (double, double)>() : r.Where(x => x.Value.rate > 200 && !DataUse.IsOwn(x.Key)).ToDictionary(x => x.Key, x => (x.Value.rate, 0.0), StringComparer.OrdinalIgnoreCase);
+            }
+        }
+
+        /// <summary>{ exact, rows: [{ path, name, rate }] } in bytes per second, busiest first.</summary>
+        public static Dictionary<string, object> Top()
+        {
+            bool exact = Traffic.Running; var r = exact ? Traffic.Rates() : Rates();
+            return new Dictionary<string, object> { ["exact"] = exact, ["rows"] = r.Where(x => x.Value.down + x.Value.up > 1500).OrderByDescending(x => x.Value.down + x.Value.up).Take(12).Select(x => (object)new Dictionary<string, object> { ["path"] = x.Key, ["name"] = Programs.Name(x.Key), ["rate"] = (long)(x.Value.down + x.Value.up), ["down"] = (long)x.Value.down, ["up"] = (long)x.Value.up }).ToArray() };
+        }
     }
 
     /// <summary>Weak internet mode: Windows' own downloads wait, and the apps the user chose stay offline. All of it ends with the mode, also after a crash.</summary>
@@ -486,7 +503,7 @@ namespace V2Link
         {
             if (pause && Sys.IsAdmin) { Quiet(); if (_again == null) _again = new System.Threading.Timer(_ => { try { Quiet(); } catch (Exception e) { Log.Error("WeakMode", e); } }, null, 60000, 60000); } // Windows starts them again by itself
             else Wake();
-            string error = null; try { Guard.Hold(hold); } catch (Exception e) { error = e.Message; }
+            string error = null; try { Guard.Hold("weak", hold); } catch (Exception e) { error = e.Message; }
             return new Dictionary<string, object> { ["paused"] = Paused.ToArray(), ["held"] = hold.Count, ["error"] = error, ["admin"] = Sys.IsAdmin };
         }
         static void Quiet()

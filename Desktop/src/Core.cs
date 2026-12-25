@@ -94,7 +94,7 @@ namespace V2Link
             foreach (var port in new[] { socksPort, httpPort, metricsPort })
                 if (port > 0 && PortBusy(port)) throw new Exception($"Port {port} is already in use by another program. Change it in Settings.");
 
-            File.WriteAllText(ConfigPath, configJson, new UTF8Encoding(false));
+            File.WriteAllText(ConfigPath, configJson, new UTF8Encoding(false)); Traffic.OwnPorts(new[] { socksPort, httpPort });
             ForgetSites();
             try { var l = new FileInfo(ErrorLog); if (l.Exists && l.Length > 4_000_000) { var end = Log.Tail(ErrorLog, 3000); File.WriteAllText(ErrorLog, end, new UTF8Encoding(false)); } } catch (Exception e) { Log.Error("xray.log", e); }
 

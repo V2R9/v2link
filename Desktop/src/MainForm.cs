@@ -230,7 +230,8 @@ namespace V2Link
         {
             Guard.Stop();
             try { Boost.Off(); } catch { }
-            try { WeakMode.Stop(); Road.Stop(); DataUse.Stop(); } catch { }
+            try { DataUse.Stop(); } catch { }
+            try { WeakMode.Stop(); Road.Stop(); } catch { }
             try { Mesh.Stop(); } catch { }
             try { Core.I.Stop(); } catch { }
             try { LanCore.I.Stop(); } catch { }

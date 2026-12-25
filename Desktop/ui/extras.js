@@ -104,31 +104,6 @@ renderServers = function () { // eslint-disable-line no-func-assign
 };
 
 // =====================================================================
-// Activity: data used
-// =====================================================================
-async function useLoad(days) { rt.use = rt.use || {}; const r = await api('dataUse', { days }).catch(() => null); if (r) rt.use[days] = r; return rt.use[days]; }
-async function renderHomeUse() {
-  if (rt.page !== 'home' || document.hidden) return; const u = await useLoad(1); if (!u) return; const rows = u.rows.slice(0, 6), top = Math.max(1, ...rows.map((r) => r.bytes));
-  $('homeUsage').innerHTML = rows.length ? rows.map((r) => `<div class="row use-row" style="min-height:42px">${appIcon(r.path, r.name)}<span class="row-main"><span class="row-title">${esc(r.name)}</span><span class="bar"><i style="width:${Math.max(2, r.bytes / top * 100)}%;background:var(--accent)"></i></span></span><span class="row-value num">${bytes(r.bytes)}</span></div>`).join('') : '<div class="empty-row">V2Link starts counting now.</div>'; loadIcons(rows.map((r) => r.path));
-}
-const _network = renderNetwork;
-renderNetwork = function (soft) { // eslint-disable-line no-func-assign
-  const use = rt.netView === 'usage'; $('usageDays').classList.toggle('hidden', !use);
-  if (!use) { _network(soft); return; }
-  const v = rt.netView; rt.netView = 'sites'; if (!soft) _network(); rt.netView = v; seg($('netView'), v); $('netFilter').classList.add('hidden'); renderUse();
-};
-async function renderUse() {
-  const days = rt.useDays || 1; seg($('usageDays'), String(days)); const u = await useLoad(days); if (!u || rt.netView !== 'usage') return;
-  const q = $('netSearch').value.trim().toLowerCase(), rows = u.rows.filter((r) => !q || `${r.name} ${r.path}`.toLowerCase().includes(q)), top = Math.max(1, ...u.rows.map((r) => r.bytes)), all = u.rows.reduce((a, r) => a + r.bytes, 0);
-  const spark = (d) => { const m = Math.max(1, ...d); return `<svg viewBox="0 0 ${d.length * 5} 20" style="width:${Math.min(150, d.length * 5)}px;height:20px" preserveAspectRatio="none">${d.map((x, i) => `<rect x="${i * 5}" y="${20 - Math.max(1, x / m * 19)}" width="3.500" height="${Math.max(1, x / m * 19)}" rx="1" fill="var(--accent)" stroke="none" opacity="${x ? .85 : .2}"/>`).join('')}</svg>`; };
-  $('netTable').innerHTML = rows.length ? `<thead><tr><th>App</th><th class="num">Data</th><th style="width:36%">Share</th>${days > 1 ? '<th>Day by day</th>' : ''}</tr></thead><tbody>${rows.map((r) => `<tr><td><div class="appcell">${appIcon(r.path, r.name)}<span>${esc(r.name)}<br><span class="sub">${esc(r.path.split('\\').pop())}</span></span></div></td><td class="num">${bytes(r.bytes)}</td><td><div class="bar" style="height:6px"><i style="width:${Math.max(1, r.bytes / top * 100)}%"></i></div></td>${days > 1 ? `<td title="${r.days.map(bytes).join(' · ')}">${spark(r.days)}</td>` : ''}</tr>`).join('')}</tbody>` : '<tbody><tr><td><div class="empty-row">Nothing counted yet. V2Link counts while it is running.</div></td></tr></tbody>';
-  $('netNote').textContent = rows.length ? `${bytes(all)} altogether, download and upload. Counted while V2Link runs${u.since ? ', since ' + new Date(u.since).toLocaleDateString() : ''}. Small differences to other counters are normal.` : ''; loadIcons(rows.map((r) => r.path));
-}
-$$('button', $('usageDays')).forEach((b) => { b.onclick = () => { rt.useDays = +b.dataset.v; renderUse(); }; });
-$('homeUsageAll').onclick = () => go('network:usage');
-setInterval(renderHomeUse, 10000); ready.push(() => setTimeout(renderHomeUse, 1500));
-
-// =====================================================================
 // Tools
 // =====================================================================
 const openTool = pageTabs('tools', 'toolTab', 'speed', (t) => { if (t === 'services') renderSvc(); if (t === 'ping') renderPingWay(); if (t === 'speed') dial.draw(); if (t === 'servers') renderBench(); });
