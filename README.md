@@ -15,6 +15,8 @@ V2Link is **not** a VPN service. It connects to servers you own or rent, and giv
 
 **One portable file** — `V2Link.exe`. Nothing to install: run it from any folder or a USB stick. Windows 10 and 11. It includes the official [Xray-core](https://github.com/XTLS/Xray-core).
 
+**Light** — written in Rust and drawn by V2Link itself, without a browser engine or .NET: about 40 MB of memory next to the clock and under 100 MB with the window open, Xray included.
+
 **Servers**
 
 - **Protocols:** VLESS (REALITY, XTLS Vision), VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, Outline keys (`ss://` and dynamic `ssconf://`)
@@ -62,7 +64,7 @@ To try the extension from source: open `chrome://extensions`, turn on *Developer
 
 ## Build
 
-Requirements: Windows, the .NET SDK (the app targets .NET Framework 4.8) and PowerShell.
+Requirements: Windows, [Rust](https://rustup.rs) and PowerShell. The released exe is built with the `x86_64-pc-windows-gnu` toolchain.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File release.ps1
@@ -73,13 +75,14 @@ This builds both products:
 - `release\V2Link.exe` and `release\V2Link.exe.sha256` — the files of a GitHub release (the app's updater checks every update against the checksum)
 - `dist\V2Link-<version>-chrome-web-store.zip` — the package for the Chrome Web Store and Edge Add-ons (see [store/LISTING.md](store/LISTING.md))
 
-Separately: `Desktop\build.ps1` builds only the exe (put `xray.exe`, `geoip.dat`, `geosite.dat` and `wintun.dll` in `Desktop\core` to bundle them; without them the app offers to download them), and `build.ps1` builds only the store package. The extension shares `parser.js`, `qr.js`, `ui.css`, `theme.js` and `i18n.js` with the Windows app; `Desktop\ui` is their source.
+Separately: `Native\build.ps1` builds only the exe (put `xray.exe`, `geoip.dat`, `geosite.dat` and `wintun.dll` in `Desktop\core` to bundle them; without them the app offers to download them), and `build.ps1` builds only the store package. The extension shares `parser.js`, `qr.js`, `ui.css`, `theme.js` and `i18n.js` with the Windows app; `Desktop\ui` is their source.
 
 ## Project layout
 
 | Folder | Contents |
 |---|---|
-| `Desktop/` | V2Link for Windows (C# WinForms + WebView2; the UI is in `Desktop/ui`) |
+| `Native/` | V2Link for Windows, in Rust: `src/ui` draws the window, `src/pages` holds the pages, `src/engine` talks to Windows and Xray, `src/logic` reads servers and writes Xray's settings |
+| `Desktop/` | V2Link 1.x for Windows (C# and WebView2). `Desktop/ui` is still the source of the files the extension shares, `Desktop/assets` holds the icons |
 | `extension/` | V2Link for Chrome (Manifest V3) |
 | `docs/` | The website, served by GitHub Pages; `docs/packs` holds the DNS lists for single countries |
 | `store/` | Store listing text, screenshots and promo tile |

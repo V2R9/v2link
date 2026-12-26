@@ -34,3 +34,8 @@ V2Link-Setup.zip
 # old V2Link Helper and its .bat setup package: no longer part of V2Link (kept on disk only)
 host/
 package/
+
+# V2Link in Rust: build output
+Native/target/
+Native/assets/core.pack
+Native/dist/

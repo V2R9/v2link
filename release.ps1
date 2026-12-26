@@ -8,19 +8,19 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $out = Join-Path $root 'release'
 
-& (Join-Path $root 'Desktop\build.ps1')
+& (Join-Path $root 'Native\build.ps1')
 & (Join-Path $root 'build.ps1')
 
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory $out | Out-Null
 
 $exe = Join-Path $out 'V2Link.exe'
-Copy-Item (Join-Path $root 'Desktop\dist\V2Link.exe') $exe
+Copy-Item (Join-Path $root 'Native\dist\V2Link.exe') $exe
 $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
 # same format as sha256sum: "<hash>  <file>" (the updater reads the hex at the start)
 [IO.File]::WriteAllText("$exe.sha256", "$hash  V2Link.exe`n", (New-Object Text.UTF8Encoding $false))
 
-$ver = ([xml](Get-Content (Join-Path $root 'Desktop\V2LinkDesktop.csproj'))).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+$ver = [regex]::Match((Get-Content (Join-Path $root 'Native\Cargo.toml') -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
 $store = Get-ChildItem (Join-Path $root 'dist') -Filter 'V2Link-*-chrome-web-store.zip' | Select-Object -First 1
 
 Write-Host ''
